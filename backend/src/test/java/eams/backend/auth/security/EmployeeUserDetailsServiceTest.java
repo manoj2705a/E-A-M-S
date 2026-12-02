@@ -169,4 +169,39 @@ class EmployeeUserDetailsServiceTest {
                         .isInstanceOf(BadCredentialsException.class)
                         .satisfies(unknownEx -> assertThat(unknownEx.getMessage()).isEqualTo(wrongPassEx.getMessage())));
     }
+
+    @Test
+    void shouldLoadEmployeeByEmployeeIdIncludingWhitespaceTrimming() {
+        EmployeeUserDetails exact = employeeUserDetailsService.loadUserByEmployeeId(SAMPLE_EMPLOYEE_ID);
+        EmployeeUserDetails trimmed = employeeUserDetailsService.loadUserByEmployeeId("  " + SAMPLE_EMPLOYEE_ID + "  ");
+
+        assertThat(exact.getEmployeeId()).isEqualTo(SAMPLE_EMPLOYEE_ID);
+        assertThat(exact.getUsername()).isEqualTo(SAMPLE_EMAIL);
+        assertThat(exact.getAuthorities()).extracting(GrantedAuthority::getAuthority).containsExactly("ROLE_EMPLOYEE");
+
+        assertThat(trimmed.getEmployeeId()).isEqualTo(SAMPLE_EMPLOYEE_ID);
+        assertThat(trimmed.getUsername()).isEqualTo(SAMPLE_EMAIL);
+    }
+
+    @Test
+    void shouldRejectNullBlankAndUnknownEmployeeIdWithGenericMessage() {
+        String unknownEmployeeId = "EMP-UNKNOWN-999";
+
+        assertThatThrownBy(() -> employeeUserDetailsService.loadUserByEmployeeId(unknownEmployeeId))
+                .isInstanceOf(UsernameNotFoundException.class)
+                .hasMessage("Invalid credentials")
+                .satisfies(ex -> assertThat(ex.getMessage()).doesNotContain(unknownEmployeeId));
+
+        assertThatThrownBy(() -> employeeUserDetailsService.loadUserByEmployeeId(null))
+                .isInstanceOf(UsernameNotFoundException.class)
+                .hasMessage("Invalid credentials");
+
+        assertThatThrownBy(() -> employeeUserDetailsService.loadUserByEmployeeId(""))
+                .isInstanceOf(UsernameNotFoundException.class)
+                .hasMessage("Invalid credentials");
+
+        assertThatThrownBy(() -> employeeUserDetailsService.loadUserByEmployeeId("   "))
+                .isInstanceOf(UsernameNotFoundException.class)
+                .hasMessage("Invalid credentials");
+    }
 }
