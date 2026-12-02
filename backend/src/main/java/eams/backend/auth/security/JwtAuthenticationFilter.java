@@ -30,18 +30,23 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
 
     private static final String BEARER_PREFIX = "Bearer ";
     private static final String LOGIN_ENDPOINT = "/api/auth/login";
+    private static final String REGISTER_ENDPOINT = "/api/auth/register";
 
     private final JwtService jwtService;
     private final EmployeeUserDetailsService employeeUserDetailsService;
+    private final TokenRevocationService tokenRevocationService;
     private final WebAuthenticationDetailsSource authenticationDetailsSource = new WebAuthenticationDetailsSource();
     private final AuthenticationTrustResolver trustResolver = new AuthenticationTrustResolverImpl();
 
     public JwtAuthenticationFilter(
             JwtService jwtService,
-            EmployeeUserDetailsService employeeUserDetailsService) {
+            EmployeeUserDetailsService employeeUserDetailsService,
+            TokenRevocationService tokenRevocationService) {
         this.jwtService = Objects.requireNonNull(jwtService, "JwtService must not be null.");
         this.employeeUserDetailsService = Objects.requireNonNull(
                 employeeUserDetailsService, "EmployeeUserDetailsService must not be null.");
+        this.tokenRevocationService = Objects.requireNonNull(
+                tokenRevocationService, "TokenRevocationService must not be null.");
     }
 
     @Override
@@ -49,7 +54,8 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         if (!HttpMethod.POST.matches(request.getMethod())) {
             return false;
         }
-        return LOGIN_ENDPOINT.equals(extractApplicationPath(request));
+        String path = extractApplicationPath(request);
+        return LOGIN_ENDPOINT.equals(path) || REGISTER_ENDPOINT.equals(path);
     }
 
     @Override
@@ -74,6 +80,12 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter {
         try {
             claims = jwtService.parseAndValidateClaims(token);
         } catch (JwtException | IllegalArgumentException ex) {
+            SecurityContextHolder.clearContext();
+            filterChain.doFilter(request, response);
+            return;
+        }
+
+        if (tokenRevocationService.isTokenRevoked(token)) {
             SecurityContextHolder.clearContext();
             filterChain.doFilter(request, response);
             return;

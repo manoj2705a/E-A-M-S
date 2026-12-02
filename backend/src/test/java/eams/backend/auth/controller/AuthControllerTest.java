@@ -2,13 +2,20 @@ package eams.backend.auth.controller;
 
 import eams.backend.auth.dto.LoginRequest;
 import eams.backend.auth.dto.LoginResponse;
+import eams.backend.auth.dto.LogoutResponse;
+import eams.backend.auth.dto.RegisterRequest;
+import eams.backend.auth.dto.RegisterResponse;
 import eams.backend.auth.service.AuthService;
+import eams.backend.auth.service.RegistrationService;
+import eams.backend.exception.DuplicateResourceException;
 import eams.backend.exception.GlobalExceptionHandler;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
 import org.springframework.context.annotation.Import;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -41,6 +48,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class AuthControllerTest {
 
     private static final String LOGIN_ENDPOINT = "/api/auth/login";
+    private static final String REGISTER_ENDPOINT = "/api/auth/register";
+    private static final String LOGOUT_ENDPOINT = "/api/auth/logout";
     private static final String SAMPLE_EMAIL = "sample.employee@example.test";
     private static final String SAMPLE_PASSWORD = "SampleSecret#2026";
     private static final String SAMPLE_TOKEN = "eyJhbGciOiJIUzI1NiJ9.samplePayload.sampleSignature";
@@ -50,6 +59,9 @@ class AuthControllerTest {
 
     @MockitoBean
     private AuthService authService;
+
+    @MockitoBean
+    private RegistrationService registrationService;
 
     private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
@@ -227,6 +239,151 @@ class AuthControllerTest {
     @Test
     void shouldRejectGetRequestsToLoginEndpoint() throws Exception {
         mockMvc.perform(get(LOGIN_ENDPOINT))
+                .andExpect(status().isMethodNotAllowed())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Method not allowed"));
+
+        verifyNoInteractions(authService);
+    }
+
+    @Test
+    void shouldRegisterEmployeeSuccessfullyAndReturn201Created() throws Exception {
+        when(registrationService.register(any(RegisterRequest.class)))
+                .thenReturn(RegisterResponse.registeredSuccessfully());
+
+        String requestJson = jsonMapper.writeValueAsString(Map.of(
+                "employeeName", "Sample Employee",
+                "employeeId", "EMP-REG-001",
+                "email", SAMPLE_EMAIL,
+                "phoneNumber", "+15550100200",
+                "department", "Engineering",
+                "password", SAMPLE_PASSWORD
+        ));
+
+        MvcResult result = mockMvc.perform(post(REGISTER_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestJson))
+                .andExpect(status().isCreated())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Employee registered successfully"))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).doesNotContain(SAMPLE_PASSWORD);
+        verify(registrationService).register(new RegisterRequest(
+                "Sample Employee",
+                "EMP-REG-001",
+                SAMPLE_EMAIL,
+                "+15550100200",
+                "Engineering",
+                SAMPLE_PASSWORD
+        ));
+    }
+
+    @Test
+    void shouldReturn400ValidationErrorsOnInvalidRegistrationPayloadWithoutExposingPassword() throws Exception {
+        String invalidPayload = jsonMapper.writeValueAsString(Map.of(
+                "employeeName", "",
+                "employeeId", " ",
+                "email", "bad-email",
+                "phoneNumber", "abc",
+                "department", "",
+                "password", "weak"
+        ));
+
+        MvcResult result = mockMvc.perform(post(REGISTER_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(invalidPayload))
+                .andExpect(status().isBadRequest())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Validation failed"))
+                .andExpect(jsonPath("$.errors.employeeName").isString())
+                .andExpect(jsonPath("$.errors.employeeId").isString())
+                .andExpect(jsonPath("$.errors.email").isString())
+                .andExpect(jsonPath("$.errors.phoneNumber").isString())
+                .andExpect(jsonPath("$.errors.department").isString())
+                .andExpect(jsonPath("$.errors.password").isString())
+                .andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).doesNotContain("weak");
+        verifyNoInteractions(registrationService);
+    }
+
+    @Test
+    void shouldReturn409ConflictForDuplicateResourceAndDataIntegrityViolation() throws Exception {
+        when(registrationService.register(any(RegisterRequest.class)))
+                .thenThrow(new DuplicateResourceException("Employee ID is already registered"))
+                .thenThrow(new DuplicateResourceException("Email is already registered"))
+                .thenThrow(new DataIntegrityViolationException("uk_employees_email SQL detail"));
+
+        String validPayload = jsonMapper.writeValueAsString(Map.of(
+                "employeeName", "Sample Employee",
+                "employeeId", "EMP-REG-001",
+                "email", SAMPLE_EMAIL,
+                "phoneNumber", "+15550100200",
+                "department", "Engineering",
+                "password", SAMPLE_PASSWORD
+        ));
+
+        mockMvc.perform(post(REGISTER_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validPayload))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Employee ID is already registered"))
+                .andExpect(jsonPath("$.errors").doesNotExist());
+
+        mockMvc.perform(post(REGISTER_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validPayload))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Email is already registered"));
+
+        MvcResult constraintResult = mockMvc.perform(post(REGISTER_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(validPayload))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Employee ID or email is already registered"))
+                .andReturn();
+
+        assertThat(constraintResult.getResponse().getContentAsString()).doesNotContain("SQL detail");
+    }
+
+    @Test
+    void shouldLogoutSuccessfullyAndReturn200Ok() throws Exception {
+        String authHeader = "Bearer " + SAMPLE_TOKEN;
+        when(authService.logout(authHeader)).thenReturn(LogoutResponse.loggedOut());
+
+        MvcResult result = mockMvc.perform(post(LOGOUT_ENDPOINT)
+                        .header(HttpHeaders.AUTHORIZATION, authHeader))
+                .andExpect(status().isOk())
+                .andExpect(content().contentTypeCompatibleWith(MediaType.APPLICATION_JSON))
+                .andExpect(jsonPath("$.success").value(true))
+                .andExpect(jsonPath("$.message").value("Logout successful"))
+                .andReturn();
+
+        assertThat(result.getResponse().getContentAsString()).doesNotContain(SAMPLE_TOKEN);
+        verify(authService).logout(authHeader);
+    }
+
+    @Test
+    void shouldReturn401WhenLogoutAuthorizationIsInvalidOrMissingInMvcSlice() throws Exception {
+        when(authService.logout(null))
+                .thenThrow(new BadCredentialsException("Invalid email or password"));
+
+        mockMvc.perform(post(LOGOUT_ENDPOINT))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.success").value(false))
+                .andExpect(jsonPath("$.message").value("Invalid email or password"));
+    }
+
+    @Test
+    void shouldRejectGetRequestsToLogoutEndpoint() throws Exception {
+        mockMvc.perform(get(LOGOUT_ENDPOINT))
                 .andExpect(status().isMethodNotAllowed())
                 .andExpect(jsonPath("$.success").value(false))
                 .andExpect(jsonPath("$.message").value("Method not allowed"));

@@ -2,10 +2,13 @@ package eams.backend.auth.service;
 
 import eams.backend.auth.dto.LoginRequest;
 import eams.backend.auth.dto.LoginResponse;
+import eams.backend.auth.dto.LogoutResponse;
 import eams.backend.auth.security.EmployeeUserDetails;
 import eams.backend.auth.security.JwtService;
+import eams.backend.auth.security.TokenRevocationService;
 import eams.backend.employee.entity.Employee;
 import eams.backend.employee.repository.EmployeeRepository;
+import io.jsonwebtoken.JwtException;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -21,18 +24,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class AuthService {
 
     private static final String INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
+    private static final String BEARER_PREFIX = "Bearer ";
 
     private final AuthenticationManager authenticationManager;
     private final JwtService jwtService;
     private final EmployeeRepository employeeRepository;
+    private final TokenRevocationService tokenRevocationService;
 
     public AuthService(
             AuthenticationManager authenticationManager,
             JwtService jwtService,
-            EmployeeRepository employeeRepository) {
+            EmployeeRepository employeeRepository,
+            TokenRevocationService tokenRevocationService) {
         this.authenticationManager = authenticationManager;
         this.jwtService = jwtService;
         this.employeeRepository = employeeRepository;
+        this.tokenRevocationService = tokenRevocationService;
     }
 
     /**
@@ -82,5 +89,32 @@ public class AuthService {
         );
 
         return LoginResponse.success(accessToken, expiresInSeconds, employeeSummary);
+    }
+
+    /**
+     * Revokes the caller's active Bearer JWT so it can no longer access protected endpoints.
+     */
+    public LogoutResponse logout(String authorizationHeader) {
+        String token = extractBearerToken(authorizationHeader);
+        if (token == null) {
+            throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+        }
+
+        try {
+            tokenRevocationService.revokeToken(token);
+        } catch (JwtException | IllegalArgumentException ex) {
+            throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
+        }
+
+        return LogoutResponse.loggedOut();
+    }
+
+    private static String extractBearerToken(String authorizationHeader) {
+        if (authorizationHeader == null || authorizationHeader.length() <= BEARER_PREFIX.length()
+                || !authorizationHeader.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
+            return null;
+        }
+        String token = authorizationHeader.substring(BEARER_PREFIX.length()).trim();
+        return token.isEmpty() ? null : token;
     }
 }

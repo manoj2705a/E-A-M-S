@@ -50,12 +50,15 @@ class JwtAuthenticationFilterTest {
     @Mock
     private EmployeeUserDetailsService employeeUserDetailsService;
 
+    @Mock
+    private TokenRevocationService tokenRevocationService;
+
     private JwtAuthenticationFilter filter;
 
     @BeforeEach
     void setUp() {
         SecurityContextHolder.clearContext();
-        filter = new JwtAuthenticationFilter(jwtService, employeeUserDetailsService);
+        filter = new JwtAuthenticationFilter(jwtService, employeeUserDetailsService, tokenRevocationService);
     }
 
     @AfterEach
@@ -174,6 +177,23 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
+    void shouldClearContextAndContinueWhenTokenIsRevoked() throws ServletException, IOException {
+        when(jwtService.parseAndValidateClaims(SAMPLE_TOKEN)).thenReturn(claimsWithSubject(SAMPLE_EMPLOYEE_ID));
+        when(tokenRevocationService.isTokenRevoked(SAMPLE_TOKEN)).thenReturn(true);
+
+        MockHttpServletRequest request = new MockHttpServletRequest("GET", "/api/employees/profile");
+        request.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + SAMPLE_TOKEN);
+        MockHttpServletResponse response = new MockHttpServletResponse();
+        FilterChain chain = mock(FilterChain.class);
+
+        filter.doFilter(request, response, chain);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verifyNoInteractions(employeeUserDetailsService);
+        verify(chain).doFilter(request, response);
+    }
+
+    @Test
     void shouldClearContextAndContinueWhenEmployeeIdIsUnknown() throws ServletException, IOException {
         when(jwtService.parseAndValidateClaims(SAMPLE_TOKEN)).thenReturn(claimsWithSubject(SAMPLE_EMPLOYEE_ID));
         when(employeeUserDetailsService.loadUserByEmployeeId(SAMPLE_EMPLOYEE_ID))
@@ -253,22 +273,33 @@ class JwtAuthenticationFilterTest {
     }
 
     @Test
-    void shouldSkipOnlyPostLoginEndpoint() throws ServletException, IOException {
+    void shouldSkipOnlyPublicAuthPostEndpoints() throws ServletException, IOException {
         MockHttpServletRequest postLogin = new MockHttpServletRequest("POST", "/api/auth/login");
         postLogin.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + SAMPLE_TOKEN);
-        MockHttpServletResponse response = new MockHttpServletResponse();
-        FilterChain chain = mock(FilterChain.class);
+        MockHttpServletResponse loginResponse = new MockHttpServletResponse();
+        FilterChain loginChain = mock(FilterChain.class);
 
-        filter.doFilter(postLogin, response, chain);
-        verify(chain).doFilter(postLogin, response);
+        filter.doFilter(postLogin, loginResponse, loginChain);
+        verify(loginChain).doFilter(postLogin, loginResponse);
+
+        MockHttpServletRequest postRegister = new MockHttpServletRequest("POST", "/api/auth/register");
+        postRegister.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + SAMPLE_TOKEN);
+        MockHttpServletResponse registerResponse = new MockHttpServletResponse();
+        FilterChain registerChain = mock(FilterChain.class);
+
+        filter.doFilter(postRegister, registerResponse, registerChain);
+        verify(registerChain).doFilter(postRegister, registerResponse);
         verifyNoInteractions(jwtService, employeeUserDetailsService);
 
         MockHttpServletRequest getLogin = new MockHttpServletRequest("GET", "/api/auth/login");
+        MockHttpServletRequest getRegister = new MockHttpServletRequest("GET", "/api/auth/register");
         MockHttpServletRequest postLogout = new MockHttpServletRequest("POST", "/api/auth/logout");
         MockHttpServletRequest getProfile = new MockHttpServletRequest("GET", "/api/employees/profile");
 
         assertThat(filter.shouldNotFilter(postLogin)).isTrue();
+        assertThat(filter.shouldNotFilter(postRegister)).isTrue();
         assertThat(filter.shouldNotFilter(getLogin)).isFalse();
+        assertThat(filter.shouldNotFilter(getRegister)).isFalse();
         assertThat(filter.shouldNotFilter(postLogout)).isFalse();
         assertThat(filter.shouldNotFilter(getProfile)).isFalse();
     }

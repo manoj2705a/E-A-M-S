@@ -1,5 +1,6 @@
 package eams.backend.exception;
 
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
@@ -24,6 +25,7 @@ public class GlobalExceptionHandler {
     private static final String INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
     private static final String VALIDATION_FAILED_MESSAGE = "Validation failed";
     private static final String INVALID_BODY_MESSAGE = "Invalid request body";
+    private static final String DUPLICATE_ACCOUNT_MESSAGE = "Employee ID or email is already registered";
     private static final String METHOD_NOT_ALLOWED_MESSAGE = "Method not allowed";
     private static final String UNSUPPORTED_MEDIA_TYPE_MESSAGE = "Unsupported media type";
     private static final String UNEXPECTED_ERROR_MESSAGE = "An unexpected error occurred";
@@ -49,6 +51,24 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<ErrorResponse> handleUnreadableMessage(HttpMessageNotReadableException ex) {
         return buildErrorResponse(HttpStatus.BAD_REQUEST, INVALID_BODY_MESSAGE);
+    }
+
+    @ExceptionHandler(DuplicateResourceException.class)
+    public ResponseEntity<ErrorResponse> handleDuplicateResource(DuplicateResourceException ex) {
+        return buildErrorResponse(HttpStatus.CONFLICT, ex.getMessage());
+    }
+
+    @ExceptionHandler(ResourceNotFoundException.class)
+    public ResponseEntity<ErrorResponse> handleResourceNotFound(ResourceNotFoundException ex) {
+        String message = (ex.getMessage() != null && !ex.getMessage().isBlank())
+                ? ex.getMessage()
+                : "Resource not found";
+        return buildErrorResponse(HttpStatus.NOT_FOUND, message);
+    }
+
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrityViolation(DataIntegrityViolationException ex) {
+        return buildErrorResponse(HttpStatus.CONFLICT, DUPLICATE_ACCOUNT_MESSAGE);
     }
 
     @ExceptionHandler(HttpRequestMethodNotSupportedException.class)

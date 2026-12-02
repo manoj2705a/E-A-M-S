@@ -3,6 +3,7 @@ package eams.backend.config;
 import eams.backend.auth.security.EmployeeUserDetailsService;
 import eams.backend.auth.security.JwtAuthenticationFilter;
 import eams.backend.auth.security.JwtService;
+import eams.backend.auth.security.TokenRevocationService;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
@@ -47,9 +48,10 @@ public class SecurityConfig {
     public SecurityFilterChain securityFilterChain(
             HttpSecurity http,
             JwtService jwtService,
-            EmployeeUserDetailsService employeeUserDetailsService) throws Exception {
+            EmployeeUserDetailsService employeeUserDetailsService,
+            TokenRevocationService tokenRevocationService) throws Exception {
         JwtAuthenticationFilter jwtAuthenticationFilter =
-                new JwtAuthenticationFilter(jwtService, employeeUserDetailsService);
+                new JwtAuthenticationFilter(jwtService, employeeUserDetailsService, tokenRevocationService);
 
         return http
                 .csrf(AbstractHttpConfigurer::disable)

@@ -2,10 +2,13 @@ package eams.backend.auth.service;
 
 import eams.backend.auth.dto.LoginRequest;
 import eams.backend.auth.dto.LoginResponse;
+import eams.backend.auth.dto.LogoutResponse;
 import eams.backend.auth.security.EmployeeUserDetails;
 import eams.backend.auth.security.JwtService;
+import eams.backend.auth.security.TokenRevocationService;
 import eams.backend.employee.entity.Employee;
 import eams.backend.employee.repository.EmployeeRepository;
+import io.jsonwebtoken.ExpiredJwtException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -24,6 +27,7 @@ import java.util.Optional;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
@@ -47,11 +51,19 @@ class AuthServiceTest {
     @Mock
     private EmployeeRepository employeeRepository;
 
+    @Mock
+    private TokenRevocationService tokenRevocationService;
+
     private AuthService authService;
 
     @BeforeEach
     void setUp() {
-        authService = new AuthService(authenticationManager, jwtService, employeeRepository);
+        authService = new AuthService(
+                authenticationManager,
+                jwtService,
+                employeeRepository,
+                tokenRevocationService
+        );
     }
 
     private Employee sampleEmployee() {
@@ -209,6 +221,33 @@ class AuthServiceTest {
 
         verify(employeeRepository).findByEmployeeId(SAMPLE_EMPLOYEE_ID);
         verifyNoInteractions(jwtService);
+    }
+
+    @Test
+    void shouldLogoutSuccessfullyByRevokingBearerToken() {
+        LogoutResponse response = authService.logout("bearer  " + SAMPLE_TOKEN + " ");
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.message()).isEqualTo("Logout successful");
+        verify(tokenRevocationService).revokeToken(SAMPLE_TOKEN);
+    }
+
+    @Test
+    void shouldRejectMissingMalformedOrExpiredAuthorizationHeaderOnLogout() {
+        String[] invalidHeaders = {null, "", "Basic dXNlcjpwYXNz", "Bearer", "Bearer   "};
+        for (String invalidHeader : invalidHeaders) {
+            assertThatThrownBy(() -> authService.logout(invalidHeader))
+                    .isInstanceOf(BadCredentialsException.class)
+                    .hasMessage("Invalid email or password");
+        }
+        verifyNoInteractions(tokenRevocationService);
+
+        doThrow(new ExpiredJwtException(null, null, "Expired"))
+                .when(tokenRevocationService).revokeToken(SAMPLE_TOKEN);
+
+        assertThatThrownBy(() -> authService.logout("Bearer " + SAMPLE_TOKEN))
+                .isInstanceOf(BadCredentialsException.class)
+                .hasMessage("Invalid email or password");
     }
 
     private Throwable catchBadCredentials(LoginRequest request) {
