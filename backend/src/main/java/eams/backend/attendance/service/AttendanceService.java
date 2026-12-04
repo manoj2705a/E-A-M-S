@@ -45,6 +45,8 @@ public class AttendanceService {
                 attendanceRepository.findByEmployeeIdAndAttendanceDateBetween(
                         employeeId, startDate, endDate);
 
+        int presentDays = 0;
+        int absentDays = 0;
         double totalHours = 0.0;
         List<DailyAttendanceResponse> records = new ArrayList<>();
 
@@ -53,12 +55,34 @@ public class AttendanceService {
             DailyAttendanceResponse day = toDailyResponse(attendance);
             records.add(day);
             totalHours += day.getWorkingHours();
+
+            if ("PRESENT".equalsIgnoreCase(attendance.getStatus())) {
+                presentDays++;
+            }
+            if ("ABSENT".equalsIgnoreCase(attendance.getStatus())) {
+                absentDays++;
+            }
         }
 
         totalHours = roundToTwoDecimals(totalHours);
 
         return new MonthlyAttendanceResponse(
-                employeeId, year, month, totalHours, records);
+                employeeId, year, month, presentDays, absentDays, totalHours, records);
+    }
+
+    public List<DailyAttendanceResponse> searchAttendance(LocalDate date, Long employeeId) {
+
+        List<Attendance> rows = (employeeId == null)
+                ? attendanceRepository.findByAttendanceDate(date)
+                : attendanceRepository.findByEmployeeIdAndAttendanceDate(employeeId, date);
+
+        List<DailyAttendanceResponse> result = new ArrayList<>();
+
+        for (Attendance attendance : rows) {
+            result.add(toDailyResponse(attendance));
+        }
+
+        return result;
     }
 
     private DailyAttendanceResponse toDailyResponse(Attendance attendance) {
