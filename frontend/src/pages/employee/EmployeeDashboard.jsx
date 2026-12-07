@@ -1,357 +1,967 @@
-import React, { useState, useEffect } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
+import api from "../../services/api";
+import { upsertEmployeeAttendanceLedger } from "../../services/attendanceLedger";
+import "../../styles/module.css";
 import {
-  House,
-  Bell,
-  ChevronDown,
-  Camera,
-  CalendarDays,
-  Mail,
-  Phone,
-  Building2,
-  Clock3,
-  LogIn,
-  LogOut,
-  Coffee,
-  CheckCircle2,
-  UserX,
-} from "lucide-react";
-import "./EmployeeDashboard.css";
+  CheckInCameraModal,
+  EmployeeShell,
+  createEmptyAttendance,
+  formatClock,
+  formatDurationMs,
+  getTodayIsoDate,
+  readStoredEmployee,
+  readTodayAttendance,
+  resolveExactLocation,
+  writeTodayAttendance,
+} from "./EmployeeAttendance";
 
-function EmployeeDashboard() {
-  const [profileImage, setProfileImage] = useState(null);
+function getAttendanceStatus(record) {
+  if (record.checkOutTime) {
+    return {
+      label: "Day Completed",
+      bg: "#eff6ff",
+      color: "#1d4ed8",
+      border: "#bfdbfe",
+      dot: "#2563eb",
+    };
+  }
+  if (record.lunchOutTime && !record.lunchInTime) {
+    return {
+      label: "On Lunch Break",
+      bg: "#fffbeb",
+      color: "#b45309",
+      border: "#fde68a",
+      dot: "#d97706",
+    };
+  }
+  if (record.checkInTime) {
+    return {
+      label: "Working",
+      bg: "#ecfdf5",
+      color: "#065f46",
+      border: "#a7f3d0",
+      dot: "#059669",
+    };
+  }
+  return {
+    label: "Not Checked In",
+    bg: "#f8fafc",
+    color: "#475569",
+    border: "#e2e8f0",
+    dot: "#94a3b8",
+  };
+}
 
-  const [currentTime, setCurrentTime] = useState(new Date());
+const cardStyle = {
+  background: "#ffffff",
+  border: "1px solid #e2e8f0",
+  borderRadius: "16px",
+  padding: "22px",
+  boxShadow: "0 8px 24px rgba(6, 78, 59, 0.04)",
+};
 
-  const [checkInTime, setCheckInTime] = useState(null);
-  const [lunchOutTime, setLunchOutTime] = useState(null);
-  const [lunchInTime, setLunchInTime] = useState(null);
-  const [checkOutTime, setCheckOutTime] = useState(null);
+function actionButtonStyle(disabled, variant = "primary") {
+  const palette = {
+    primary: {
+      bg: "linear-gradient(135deg, #065f46 0%, #059669 100%)",
+      color: "#ffffff",
+      border: "1px solid #047857",
+    },
+    amber: {
+      bg: "#fffbeb",
+      color: "#92400e",
+      border: "1px solid #fcd34d",
+    },
+    emeraldOutline: {
+      bg: "#ecfdf5",
+      color: "#065f46",
+      border: "1px solid #6ee7b7",
+    },
+    slateDark: {
+      bg: "#0f172a",
+      color: "#ffffff",
+      border: "1px solid #0f172a",
+    },
+    neutral: {
+      bg: "#ffffff",
+      color: "#475569",
+      border: "1px solid #cbd5e1",
+    },
+  };
+
+  const chosen = palette[variant] || palette.primary;
+
+  if (disabled) {
+    return {
+      padding: "11px 16px",
+      borderRadius: "10px",
+      fontSize: "0.9rem",
+      fontWeight: 600,
+      border: "1px solid #e2e8f0",
+      background: "#f1f5f9",
+      color: "#94a3b8",
+      cursor: "not-allowed",
+      display: "inline-flex",
+      alignItems: "center",
+      justifyContent: "center",
+      gap: "8px",
+      transition: "all 0.15s ease",
+    };
+  }
+
+  return {
+    padding: "11px 16px",
+    borderRadius: "10px",
+    fontSize: "0.9rem",
+    fontWeight: 600,
+    border: chosen.border,
+    background: chosen.bg,
+    color: chosen.color,
+    cursor: "pointer",
+    display: "inline-flex",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: "8px",
+    boxShadow: variant === "primary" ? "0 6px 14px rgba(5, 150, 105, 0.22)" : "none",
+    transition: "all 0.15s ease",
+  };
+}
+
+export default function EmployeeDashboard() {
+  const [employee, setEmployee] = useState(() => readStoredEmployee());
+  const [attendance, setAttendance] = useState(() =>
+    readTodayAttendance(readStoredEmployee())
+  );
+  const [now, setNow] = useState(() => new Date());
+  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const [actionMessage, setActionMessage] = useState("");
+  const [actionError, setActionError] = useState("");
+  const [refreshingLocation, setRefreshingLocation] = useState(false);
 
   useEffect(() => {
-    const timer = setInterval(() => {
-      setCurrentTime(new Date());
+    const timer = window.setInterval(() => {
+      setNow(new Date());
     }, 1000);
-
-    return () => clearInterval(timer);
+    return () => window.clearInterval(timer);
   }, []);
 
-  const employeeName = "Jeeva";
+  const syncFromStorage = useCallback(() => {
+    const currentEmp = readStoredEmployee();
+    setEmployee(currentEmp);
+    setAttendance(readTodayAttendance(currentEmp));
+  }, []);
 
-  const initials = employeeName
-    .split(" ")
-    .map((name) => name[0])
-    .join("")
-    .toUpperCase();
+  useEffect(() => {
+    window.addEventListener("eams:attendance-updated", syncFromStorage);
+    window.addEventListener("storage", syncFromStorage);
+    return () => {
+      window.removeEventListener("eams:attendance-updated", syncFromStorage);
+      window.removeEventListener("storage", syncFromStorage);
+    };
+  }, [syncFromStorage]);
 
-  const handleImageUpload = (event) => {
-    const file = event.target.files[0];
+  useEffect(() => {
+    const token = localStorage.getItem("eams_access_token");
+    if (!token) return;
 
-    if (file) {
-      setProfileImage(URL.createObjectURL(file));
+    let cancelled = false;
+    api
+      .get("/api/employees/profile", {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      .then(({ data }) => {
+        if (cancelled || !data?.employee) return;
+        const stored = readStoredEmployee();
+        const merged = {
+          ...stored,
+          ...data.employee,
+        };
+        localStorage.setItem("eams_user", JSON.stringify(merged));
+        setEmployee(merged);
+        const existingToday = readTodayAttendance(merged);
+        if (existingToday.checkInTime) {
+          upsertEmployeeAttendanceLedger(existingToday, merged);
+        }
+        setAttendance(existingToday);
+      })
+      .catch(() => {});
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const statusInfo = useMemo(() => getAttendanceStatus(attendance), [attendance]);
+
+  const { netWorkedMs, lunchDurationMs } = useMemo(() => {
+    if (!attendance.checkInTime) {
+      return { netWorkedMs: 0, lunchDurationMs: 0 };
     }
+    const startMs = new Date(attendance.checkInTime).getTime();
+    const endMs = attendance.checkOutTime
+      ? new Date(attendance.checkOutTime).getTime()
+      : now.getTime();
+    const grossMs = Math.max(0, endMs - startMs);
+
+    let lunchMs = 0;
+    if (attendance.lunchOutTime) {
+      const lunchStartMs = new Date(attendance.lunchOutTime).getTime();
+      const lunchEndMs = attendance.lunchInTime
+        ? new Date(attendance.lunchInTime).getTime()
+        : endMs;
+      lunchMs = Math.max(0, lunchEndMs - lunchStartMs);
+    }
+
+    return {
+      netWorkedMs: Math.max(0, grossMs - lunchMs),
+      lunchDurationMs: lunchMs,
+    };
+  }, [attendance, now]);
+
+  const handleOpenCheckIn = () => {
+    if (attendance.checkInTime) {
+      setActionError("You have already checked in today.");
+      return;
+    }
+    setActionError("");
+    setActionMessage("");
+    setCameraModalOpen(true);
   };
 
-  const formatTime = (time) => {
-    if (!time) return "--:--";
+  const handleCheckInVerified = ({
+    cameraVerified,
+    personCount,
+    verifiedAt,
+    location,
+    locationError,
+  }) => {
+    const checkInIso = new Date().toISOString();
+    const updated = {
+      ...readTodayAttendance(employee),
+      date: getTodayIsoDate(),
+      checkInTime: checkInIso,
+      cameraVerified: Boolean(cameraVerified),
+      verifiedPeopleCount: personCount,
+      verifiedAt: verifiedAt || checkInIso,
+      checkInLocation: location || null,
+    };
+    writeTodayAttendance(updated, employee);
+    setAttendance(updated);
+    setCameraModalOpen(false);
 
-    return time.toLocaleTimeString("en-IN", {
-      hour: "2-digit",
-      minute: "2-digit",
-      second: "2-digit",
-      hour12: true,
-    });
-  };
-
-  const currentDate = currentTime.toLocaleDateString("en-IN", {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    year: "numeric",
-  });
-
-  const handleCheckIn = () => {
-    if (!checkInTime) {
-      setCheckInTime(new Date());
+    if (location) {
+      setActionError("");
+      setActionMessage(
+        `Check-In recorded at ${formatClock(checkInIso)} via live camera (1 person) and exact GPS location.`
+      );
+    } else {
+      setActionMessage(
+        `Check-In recorded at ${formatClock(checkInIso)} via live camera (1 person).`
+      );
+      if (locationError) {
+        setActionError(locationError);
+      }
     }
   };
 
   const handleLunchOut = () => {
-    if (checkInTime && !lunchOutTime && !checkOutTime) {
-      setLunchOutTime(new Date());
+    if (!attendance.checkInTime || attendance.lunchOutTime || attendance.checkOutTime) {
+      return;
     }
+    const lunchOutIso = new Date().toISOString();
+    const updated = {
+      ...attendance,
+      lunchOutTime: lunchOutIso,
+    };
+    writeTodayAttendance(updated, employee);
+    setAttendance(updated);
+    setActionError("");
+    setActionMessage(`Lunch Out marked at ${formatClock(lunchOutIso)}.`);
   };
 
   const handleLunchIn = () => {
-    if (lunchOutTime && !lunchInTime && !checkOutTime) {
-      setLunchInTime(new Date());
+    if (!attendance.lunchOutTime || attendance.lunchInTime || attendance.checkOutTime) {
+      return;
     }
+    const lunchInIso = new Date().toISOString();
+    const updated = {
+      ...attendance,
+      lunchInTime: lunchInIso,
+    };
+    writeTodayAttendance(updated, employee);
+    setAttendance(updated);
+    setActionError("");
+    setActionMessage(`Lunch In marked at ${formatClock(lunchInIso)}. Back to work.`);
   };
 
   const handleCheckOut = () => {
-    if (checkInTime && !checkOutTime && (!lunchOutTime || lunchInTime)) {
-      setCheckOutTime(new Date());
+    if (
+      !attendance.checkInTime ||
+      attendance.checkOutTime ||
+      (attendance.lunchOutTime && !attendance.lunchInTime)
+    ) {
+      return;
+    }
+    const checkOutIso = new Date().toISOString();
+    const updated = {
+      ...attendance,
+      checkOutTime: checkOutIso,
+    };
+    writeTodayAttendance(updated, employee);
+    setAttendance(updated);
+    setActionError("");
+    setActionMessage(`Check-Out marked at ${formatClock(checkOutIso)}. Day completed.`);
+  };
+
+  const handleResetToday = () => {
+    const fresh = createEmptyAttendance(getTodayIsoDate());
+    writeTodayAttendance(fresh, employee);
+    setAttendance(fresh);
+    setActionError("");
+    setActionMessage(
+      "Today's attendance cleared. Click Check In to verify with live camera and exact GPS location."
+    );
+  };
+
+  const handleRefreshLocation = async () => {
+    setRefreshingLocation(true);
+    setActionError("");
+    try {
+      const freshLocation = await resolveExactLocation();
+      const updated = {
+        ...attendance,
+        checkInLocation: freshLocation,
+      };
+      writeTodayAttendance(updated, employee);
+      setAttendance(updated);
+      setActionMessage("Exact GPS location refreshed.");
+    } catch (err) {
+      setActionError(err.message || "Unable to fetch exact GPS coordinates.");
+    } finally {
+      setRefreshingLocation(false);
     }
   };
 
-  const attendanceStatus = checkOutTime
-    ? "Day Completed"
-    : lunchOutTime && !lunchInTime
-      ? "On Lunch Break"
-      : checkInTime
-        ? "Working"
-        : "Not Checked In";
+  const canCheckIn = !attendance.checkInTime;
+  const canLunchOut =
+    Boolean(attendance.checkInTime) &&
+    !attendance.lunchOutTime &&
+    !attendance.checkOutTime;
+  const canLunchIn =
+    Boolean(attendance.lunchOutTime) &&
+    !attendance.lunchInTime &&
+    !attendance.checkOutTime;
+  const canCheckOut =
+    Boolean(attendance.checkInTime) &&
+    !attendance.checkOutTime &&
+    !(attendance.lunchOutTime && !attendance.lunchInTime);
+
+  const location = attendance.checkInLocation;
+  const mapsUrl =
+    location && typeof location.latitude === "number" && typeof location.longitude === "number"
+      ? `https://www.google.com/maps?q=${location.latitude},${location.longitude}`
+      : null;
 
   return (
-    <div className="employee-dashboard">
-      <nav className="dashboard-navbar">
-        <div className="navbar-left">
-          <House className="home-icon" size={38} />
-
-          <div className="navbar-title">
-            <h2>My Dashboard</h2>
-            <p>Welcome back, Jeeva! 👋</p>
-          </div>
-        </div>
-
-        <div className="navbar-right">
-          <div className="notification-icon">
-            <Bell size={30} />
-            <span className="notification-count">2</span>
-          </div>
-
-          <div className="navbar-profile">
-            <div className="profile-initials">{initials}</div>
-            <span>{employeeName}</span>
-          </div>
-
-          <button className="navbar-logout" onClick={() => {}}>
-            <LogOut size={17} />
-            <span>Logout</span>
-          </button>
-        </div>
-      </nav>
-
-      <section className="attendance-banner">
-        <div className="banner-content">
-          <h1>Track Your Attendance</h1>
-          <p>
-            Manage your daily attendance and keep track of your working hours
-            effortlessly.
+    <EmployeeShell
+      employee={employee}
+      subtitle={`${employee.employeeName} • Attendance & Shift Tracker`}
+    >
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          justifyContent: "space-between",
+          alignItems: "flex-end",
+          gap: "16px",
+          marginBottom: "24px",
+        }}
+      >
+        <div>
+          <div className="eams-eyebrow">Employee Attendance Workspace</div>
+          <h1 className="eams-page-title">Welcome, {employee.employeeName}</h1>
+          <p style={{ margin: "6px 0 0", color: "#475569", fontSize: "0.95rem" }}>
+            {now.toLocaleDateString([], {
+              weekday: "long",
+              year: "numeric",
+              month: "long",
+              day: "numeric",
+            })}{" "}
+            • Live Clock:{" "}
+            <strong style={{ color: "#065f46", fontVariantNumeric: "tabular-nums" }}>
+              {formatClock(now, true)}
+            </strong>
           </p>
         </div>
 
-        <div className="banner-icon">
-          <div className="banner-calendar">
-            <span>📅</span>
-          </div>
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <span
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "8px",
+              padding: "8px 14px",
+              borderRadius: "999px",
+              background: statusInfo.bg,
+              color: statusInfo.color,
+              border: `1px solid ${statusInfo.border}`,
+              fontSize: "0.875rem",
+              fontWeight: 700,
+            }}
+          >
+            <span
+              style={{
+                width: "8px",
+                height: "8px",
+                borderRadius: "999px",
+                background: statusInfo.dot,
+              }}
+            />
+            {statusInfo.label}
+          </span>
+
+          <Link
+            to="/employee/attendance"
+            style={{
+              padding: "9px 15px",
+              borderRadius: "10px",
+              background: "#ffffff",
+              border: "1px solid #cbd5e1",
+              color: "#065f46",
+              fontWeight: 600,
+              fontSize: "0.875rem",
+              textDecoration: "none",
+            }}
+          >
+            View Attendance Log
+          </Link>
         </div>
-      </section>
+      </div>
 
-      <div className="dashboard-content-row">
-        <section className="employee-profile-card">
-          <div className="profile-top">
-            <div className="profile-photo-container">
-              <div className="profile-photo">
-                {profileImage ? (
-                  <img src={profileImage} alt="Employee Profile" />
-                ) : (
-                  <span>{initials}</span>
-                )}
-              </div>
+      {actionMessage && (
+        <div
+          style={{
+            marginBottom: "16px",
+            padding: "12px 16px",
+            borderRadius: "12px",
+            background: "#ecfdf5",
+            border: "1px solid #a7f3d0",
+            color: "#065f46",
+            fontSize: "0.9rem",
+            fontWeight: 600,
+          }}
+        >
+          {actionMessage}
+        </div>
+      )}
 
-              <label
-                htmlFor="profile-upload"
-                className="profile-camera"
-                title="Upload Profile Picture"
+      {actionError && (
+        <div
+          style={{
+            marginBottom: "16px",
+            padding: "12px 16px",
+            borderRadius: "12px",
+            background: "#fef2f2",
+            border: "1px solid #fecaca",
+            color: "#991b1b",
+            fontSize: "0.9rem",
+            fontWeight: 600,
+          }}
+        >
+          {actionError}
+        </div>
+      )}
+
+      <div
+        style={{
+          display: "grid",
+          gridTemplateColumns: "repeat(auto-fit, minmax(320px, 1fr))",
+          gap: "20px",
+          marginBottom: "20px",
+        }}
+      >
+        <section style={cardStyle}>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "space-between",
+              gap: "12px",
+              marginBottom: "18px",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+              <div
+                style={{
+                  width: "52px",
+                  height: "52px",
+                  borderRadius: "14px",
+                  background: "linear-gradient(135deg, #064e3b 0%, #059669 100%)",
+                  color: "#ffffff",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontWeight: 800,
+                  fontSize: "1.1rem",
+                  letterSpacing: "0.02em",
+                }}
               >
-                <Camera size={21} />
-              </label>
-
-              <input
-                type="file"
-                id="profile-upload"
-                accept="image/*"
-                onChange={handleImageUpload}
-                hidden
-              />
+                {employee.employeeName
+                  .split(" ")
+                  .filter(Boolean)
+                  .slice(0, 2)
+                  .map((part) => part[0].toUpperCase())
+                  .join("")}
+              </div>
+              <div>
+                <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#0f172a" }}>
+                  My Details
+                </h2>
+                <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
+                  {employee.department}
+                </p>
+              </div>
             </div>
 
-            <div className="profile-details">
-              <h2>{employeeName}</h2>
-              <p>Software Developer</p>
+            <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+              <span
+                style={{
+                  padding: "5px 10px",
+                  borderRadius: "8px",
+                  background: "#ecfdf5",
+                  color: "#065f46",
+                  fontWeight: 700,
+                  fontSize: "0.8rem",
+                }}
+              >
+                {employee.employeeId}
+              </span>
+              <Link
+                to="/employee/profile"
+                style={{
+                  padding: "5px 10px",
+                  borderRadius: "8px",
+                  background: "#ffffff",
+                  border: "1px solid #cbd5e1",
+                  color: "#065f46",
+                  fontWeight: 600,
+                  fontSize: "0.78rem",
+                  textDecoration: "none",
+                }}
+              >
+                Full Profile →
+              </Link>
             </div>
           </div>
 
-          <div className="profile-information">
-            <div className="profile-info-row">
-              <CalendarDays size={25} />
-              <span>EMP001</span>
-            </div>
-
-            <div className="profile-info-row">
-              <Mail size={25} />
-              <span>jeee@company.com</span>
-            </div>
-
-            <div className="profile-info-row">
-              <Phone size={25} />
-              <span>+91 98765 43210</span>
-            </div>
-
-            <div className="profile-info-row">
-              <Building2 size={25} />
-              <span>IT Department</span>
-            </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(180px, 1fr))",
+              gap: "12px",
+            }}
+          >
+            {[
+              { label: "Full Name", value: employee.employeeName },
+              { label: "Employee ID", value: employee.employeeId },
+              { label: "Department", value: employee.department },
+              { label: "Email Address", value: employee.email },
+              { label: "Phone Number", value: employee.phoneNumber },
+            ].map((item) => (
+              <div
+                key={item.label}
+                style={{
+                  padding: "11px 13px",
+                  borderRadius: "10px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div
+                  style={{
+                    fontSize: "0.73rem",
+                    textTransform: "uppercase",
+                    letterSpacing: "0.04em",
+                    color: "#64748b",
+                    fontWeight: 700,
+                    marginBottom: "4px",
+                  }}
+                >
+                  {item.label}
+                </div>
+                <div
+                  style={{
+                    fontSize: "0.9rem",
+                    color: "#0f172a",
+                    fontWeight: 600,
+                    wordBreak: "break-word",
+                  }}
+                >
+                  {item.value}
+                </div>
+              </div>
+            ))}
           </div>
         </section>
 
-        <section className="live-clock-card">
-          <div className="live-clock-heading">
-            <div className="live-clock-icon">
-              <Clock3 size={22} />
-            </div>
-
+        <section style={cardStyle}>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "flex-start",
+              gap: "12px",
+              marginBottom: "16px",
+            }}
+          >
             <div>
-              <h2>Live Attendance</h2>
-              <p>Track your working hours</p>
+              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#0f172a" }}>
+                Attendance &amp; Login / Logout Times
+              </h2>
+              <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
+                Click <strong>Check In</strong> to verify with live camera (1 person only) and
+                record your login location.
+              </p>
             </div>
-
-            <span className="live-indicator">LIVE</span>
           </div>
 
-          <div className="live-clock-display">
-            <h1>{formatTime(currentTime)}</h1>
-            <p>{currentDate}</p>
-          </div>
-
-          <div className="attendance-status">
-            <span className="status-label">Attendance Status</span>
-
-            <span
-              className={`status-value ${
-                checkOutTime
-                  ? "status-completed"
-                  : lunchOutTime && !lunchInTime
-                    ? "status-pending"
-                    : checkInTime
-                      ? "status-working"
-                      : "status-pending"
-              }`}
-            >
-              {attendanceStatus}
-            </span>
-          </div>
-
-          <div className="attendance-action-buttons">
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(2, minmax(0, 1fr))",
+              gap: "10px",
+              marginBottom: "16px",
+            }}
+          >
             <button
-              className="check-in-button"
-              onClick={handleCheckIn}
-              disabled={!!checkInTime}
+              type="button"
+              onClick={handleOpenCheckIn}
+              disabled={!canCheckIn}
+              style={actionButtonStyle(!canCheckIn, "primary")}
             >
-              <LogIn size={17} />
-              {checkInTime ? "Checked In" : "Check In"}
+              <span>Check In (Live Cam + GPS)</span>
             </button>
 
             <button
-              className="lunch-out-button"
+              type="button"
               onClick={handleLunchOut}
-              disabled={!checkInTime || !!lunchOutTime || !!checkOutTime}
+              disabled={!canLunchOut}
+              style={actionButtonStyle(!canLunchOut, "amber")}
             >
-              <Coffee size={17} />
-              {lunchOutTime ? "Lunch Out Done" : "Lunch Out"}
+              <span>Lunch Out</span>
             </button>
 
             <button
-              className="lunch-in-button"
+              type="button"
               onClick={handleLunchIn}
-              disabled={!lunchOutTime || !!lunchInTime || !!checkOutTime}
+              disabled={!canLunchIn}
+              style={actionButtonStyle(!canLunchIn, "emeraldOutline")}
             >
-              <Coffee size={17} />
-              {lunchInTime ? "Lunch In Done" : "Lunch In"}
+              <span>Lunch In</span>
             </button>
 
             <button
-              className="check-out-button"
+              type="button"
               onClick={handleCheckOut}
-              disabled={
-                !checkInTime ||
-                !!checkOutTime ||
-                (!!lunchOutTime && !lunchInTime)
-              }
+              disabled={!canCheckOut}
+              style={actionButtonStyle(!canCheckOut, "slateDark")}
             >
-              <LogOut size={17} />
-              {checkOutTime ? "Checked Out" : "Check Out"}
+              <span>Check Out</span>
             </button>
           </div>
 
-          <div className="attendance-time-details">
-            <div>
-              <span>Check In:</span>
-              <strong>{formatTime(checkInTime)}</strong>
-            </div>
+          <div
+            style={{
+              display: "grid",
+              gridTemplateColumns: "repeat(auto-fit, minmax(115px, 1fr))",
+              gap: "10px",
+              marginBottom: "14px",
+            }}
+          >
+            {[
+              { label: "Logged In (Check-In)", value: formatClock(attendance.checkInTime) },
+              { label: "Lunch Out", value: formatClock(attendance.lunchOutTime) },
+              { label: "Lunch In", value: formatClock(attendance.lunchInTime) },
+              { label: "Logged Out (Check-Out)", value: formatClock(attendance.checkOutTime) },
+              { label: "Lunch Break", value: formatDurationMs(lunchDurationMs) },
+              { label: "Net Worked", value: formatDurationMs(netWorkedMs) },
+            ].map((slot) => (
+              <div
+                key={slot.label}
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 600 }}>
+                  {slot.label}
+                </div>
+                <div
+                  style={{
+                    marginTop: "3px",
+                    fontSize: "0.95rem",
+                    fontWeight: 700,
+                    color: "#0f172a",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {slot.value}
+                </div>
+              </div>
+            ))}
+          </div>
 
-            <div>
-              <span>Lunch Out:</span>
-              <strong>{formatTime(lunchOutTime)}</strong>
-            </div>
-
-            <div>
-              <span>Lunch In:</span>
-              <strong>{formatTime(lunchInTime)}</strong>
-            </div>
-
-            <div>
-              <span>Check Out:</span>
-              <strong>{formatTime(checkOutTime)}</strong>
-            </div>
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              gap: "12px",
+              flexWrap: "wrap",
+            }}
+          >
+            <span style={{ fontSize: "0.8rem", color: "#64748b" }}>
+              Shift Standard: 09:00 AM – 06:00 PM
+            </span>
+            <button
+              type="button"
+              onClick={handleResetToday}
+              style={{
+                ...actionButtonStyle(false, "neutral"),
+                padding: "7px 12px",
+                fontSize: "0.8rem",
+              }}
+            >
+              Reset Today
+            </button>
           </div>
         </section>
       </div>
 
-      <section className="attendance-summary">
-        <div className="summary-heading">
+      <section style={cardStyle}>
+        <div
+          style={{
+            display: "flex",
+            justifyContent: "space-between",
+            alignItems: "center",
+            gap: "12px",
+            marginBottom: "14px",
+            flexWrap: "wrap",
+          }}
+        >
           <div>
-            <h2>Attendance Summary</h2>
-            <p>Your monthly attendance overview</p>
+            <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>
+              Live Verification &amp; Exact Check-In Location
+            </h2>
+            <p style={{ margin: "3px 0 0", fontSize: "0.82rem", color: "#64748b" }}>
+              Live webcam 1-person check (no snapshots saved) with high-accuracy GPS coordinates
+            </p>
           </div>
 
-          <span className="summary-month">December 2026</span>
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
+            {attendance.cameraVerified && (
+              <span
+                style={{
+                  padding: "5px 10px",
+                  borderRadius: "999px",
+                  background: "#ecfdf5",
+                  border: "1px solid #6ee7b7",
+                  color: "#065f46",
+                  fontSize: "0.78rem",
+                  fontWeight: 700,
+                }}
+              >
+                Live Cam Verified (1 Person)
+              </span>
+            )}
+            {attendance.checkInTime && (
+              <button
+                type="button"
+                onClick={handleRefreshLocation}
+                disabled={refreshingLocation}
+                style={{
+                  ...actionButtonStyle(refreshingLocation, "emeraldOutline"),
+                  padding: "7px 12px",
+                  fontSize: "0.8rem",
+                }}
+              >
+                {refreshingLocation ? "Locating..." : "Refresh Location"}
+              </button>
+            )}
+          </div>
         </div>
 
-        <div className="summary-cards">
-          <div className="summary-card working-days">
-            <div className="summary-icon">
-              <CalendarDays size={24} />
+        {location ? (
+          <div style={{ display: "grid", gap: "10px" }}>
+            <div
+              style={{
+                padding: "12px 14px",
+                borderRadius: "10px",
+                background: "#ecfdf5",
+                border: "1px solid #a7f3d0",
+                color: "#064e3b",
+                fontSize: "0.88rem",
+                lineHeight: 1.45,
+                fontWeight: 600,
+              }}
+            >
+              {location.address ||
+                `${location.latitude.toFixed(6)}, ${location.longitude.toFixed(6)}`}
             </div>
-            <div>
-              <h3>22</h3>
-              <p>Total Working Days</p>
-            </div>
-          </div>
 
-          <div className="summary-card present-days">
-            <div className="summary-icon">
-              <CheckCircle2 size={24} />
-            </div>
-            <div>
-              <h3>19</h3>
-              <p>Present Days</p>
-            </div>
-          </div>
+            <div
+              style={{
+                display: "grid",
+                gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))",
+                gap: "10px",
+              }}
+            >
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                  Latitude
+                </div>
+                <div
+                  style={{
+                    fontSize: "0.9rem",
+                    fontWeight: 700,
+                    color: "#0f172a",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {location.latitude.toFixed(6)}
+                </div>
+              </div>
 
-          <div className="summary-card absent-days">
-            <div className="summary-icon">
-              <UserX size={24} />
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                  Longitude
+                </div>
+                <div
+                  style={{
+                    fontSize: "0.9rem",
+                    fontWeight: 700,
+                    color: "#0f172a",
+                    fontVariantNumeric: "tabular-nums",
+                  }}
+                >
+                  {location.longitude.toFixed(6)}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                  GPS Accuracy
+                </div>
+                <div
+                  style={{
+                    fontSize: "0.9rem",
+                    fontWeight: 700,
+                    color: "#0f172a",
+                  }}
+                >
+                  {typeof location.accuracy === "number"
+                    ? `±${Math.round(location.accuracy)} m`
+                    : "N/A"}
+                </div>
+              </div>
+
+              <div
+                style={{
+                  padding: "10px 12px",
+                  borderRadius: "10px",
+                  background: "#f8fafc",
+                  border: "1px solid #e2e8f0",
+                }}
+              >
+                <div style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                  Live Cam Check
+                </div>
+                <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "#065f46" }}>
+                  {attendance.cameraVerified
+                    ? `1 Person @ ${formatClock(attendance.verifiedAt || attendance.checkInTime)}`
+                    : "Pending"}
+                </div>
+              </div>
             </div>
-            <div>
-              <h3>3</h3>
-              <p>Absent Days</p>
+
+            <div
+              style={{
+                display: "flex",
+                justifyContent: "space-between",
+                alignItems: "center",
+                gap: "12px",
+                flexWrap: "wrap",
+                marginTop: "2px",
+              }}
+            >
+              <span style={{ fontSize: "0.8rem", color: "#64748b" }}>
+                Location Captured: {formatClock(location.capturedAt)}
+              </span>
+              {mapsUrl && (
+                <a
+                  href={mapsUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  style={{
+                    color: "#059669",
+                    fontWeight: 700,
+                    fontSize: "0.85rem",
+                    textDecoration: "none",
+                  }}
+                >
+                  Open Exact Location in Maps →
+                </a>
+              )}
             </div>
           </div>
-        </div>
+        ) : (
+          <div
+            style={{
+              borderRadius: "12px",
+              border: "1px dashed #cbd5e1",
+              background: "#f8fafc",
+              padding: "24px 18px",
+              textAlign: "center",
+              color: "#64748b",
+              fontSize: "0.9rem",
+            }}
+          >
+            {attendance.checkInTime
+              ? "Live camera verification completed (1 person). Click Refresh Location to detect GPS coordinates."
+              : "Click Check In above to complete live camera verification (1 person only) and record your exact GPS location."}
+          </div>
+        )}
       </section>
-    </div>
+
+      <CheckInCameraModal
+        isOpen={cameraModalOpen}
+        onClose={() => setCameraModalOpen(false)}
+        onVerified={handleCheckInVerified}
+      />
+    </EmployeeShell>
   );
 }
-
-export default EmployeeDashboard;

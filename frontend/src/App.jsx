@@ -6,7 +6,7 @@ import HRLayout from "./layouts/HRLayout";
 
 import EmployeeLogin from "./pages/auth/EmployeeLogin";
 import HRLogin from "./pages/auth/HRLogin";
-import EmployeeRegistration from "./pages/employee/EmployeeRegistration";
+import EmployeeRegistration from "./pages/hr/EmployeeRegistration";
 
 import EmployeeAttendance from "./pages/employee/EmployeeAttendance";
 import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
@@ -27,20 +27,22 @@ export default function App() {
       <Route path="/hr/login" element={<HRLogin />} />
       <Route
         path="/employee/register"
-        element={<EmployeeRegistration />}
+        element={<Navigate to="/login" replace />}
       />
 
       <Route path="/employee" element={<EmployeeLayout />}>
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<EmployeeDashboard />} />
         <Route path="attendance" element={<EmployeeAttendance />} />
-        <Route path="profile" element={<EmployeeProfile />} />
+        <Route path="profile" element={<EmployeeProfile viewMode="employee" />} />
       </Route>
 
       <Route path="/hr" element={<HRLayout />}>
         <Route index element={<Navigate to="dashboard" replace />} />
         <Route path="dashboard" element={<HRDashboard />} />
+        <Route path="register" element={<EmployeeRegistration />} />
         <Route path="employees" element={<EmployeeManagement />} />
+        <Route path="employees/:employeeId" element={<EmployeeProfile viewMode="hr" />} />
         <Route path="monitoring" element={<AttendanceMonitoring />} />
         <Route path="reports" element={<AttendanceReports />} />
         <Route path="access" element={<AccessManagement />} />
