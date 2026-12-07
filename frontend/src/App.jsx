@@ -1,25 +1,34 @@
-import { Navigate, Route, Routes } from 'react-router-dom';
-import EmployeeLayout from './layouts/EmployeeLayout';
-import HRLayout from './layouts/HRLayout';
-import EmployeeLogin from './pages/auth/EmployeeLogin';
-import HRLogin from './pages/auth/HRLogin';
-import EmployeeAttendance from './pages/employee/EmployeeAttendance';
-import EmployeeDashboard from './pages/employee/EmployeeDashboard';
-import EmployeeProfile from './pages/employee/EmployeeProfile';
-import EmployeeRegistration from './pages/employee/EmployeeRegistration';
-import AccessManagement from './pages/hr/AccessManagement';
-import AttendanceMonitoring from './pages/hr/AttendanceMonitoring';
-import AttendanceReports from './pages/hr/AttendanceReports';
-import EmployeeManagement from './pages/hr/EmployeeManagement';
-import HRDashboard from './pages/hr/HRDashboard';
+
+import { Navigate, Route, Routes } from "react-router-dom";
+
+import EmployeeLayout from "./layouts/EmployeeLayout";
+import HRLayout from "./layouts/HRLayout";
+
+import EmployeeLogin from "./pages/auth/EmployeeLogin";
+import HRLogin from "./pages/auth/HRLogin";
+import EmployeeRegistration from "./pages/employee/EmployeeRegistration";
+
+import EmployeeAttendance from "./pages/employee/EmployeeAttendance";
+import EmployeeDashboard from "./pages/employee/EmployeeDashboard";
+import EmployeeProfile from "./pages/employee/EmployeeProfile";
+
+import AccessManagement from "./pages/hr/AccessManagement";
+import AttendanceMonitoring from "./pages/hr/AttendanceMonitoring";
+import AttendanceReports from "./pages/hr/AttendanceReports";
+import EmployeeManagement from "./pages/hr/EmployeeManagement";
+import HRDashboard from "./pages/hr/HRDashboard";
 
 export default function App() {
   return (
     <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
+
       <Route path="/login" element={<EmployeeLogin />} />
       <Route path="/hr/login" element={<HRLogin />} />
-      <Route path="/employee/register" element={<EmployeeRegistration />} />
+      <Route
+        path="/employee/register"
+        element={<EmployeeRegistration />}
+      />
 
       <Route path="/employee" element={<EmployeeLayout />}>
         <Route index element={<Navigate to="dashboard" replace />} />
@@ -36,6 +45,8 @@ export default function App() {
         <Route path="reports" element={<AttendanceReports />} />
         <Route path="access" element={<AccessManagement />} />
       </Route>
+
+      <Route path="*" element={<Navigate to="/login" replace />} />
     </Routes>
   );
 }
