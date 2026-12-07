@@ -35,6 +35,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import eams.backend.employee.entity.Role;
+
 @ExtendWith(MockitoExtension.class)
 class AuthServiceTest {
 
@@ -75,6 +77,7 @@ class AuthServiceTest {
                 .email(SAMPLE_EMAIL)
                 .phoneNumber("+15550100123")
                 .department("Engineering")
+                .role(Role.EMPLOYEE)
                 .password("$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000")
                 .build();
     }
@@ -83,7 +86,8 @@ class AuthServiceTest {
         EmployeeUserDetails principal = new EmployeeUserDetails(
                 SAMPLE_EMPLOYEE_ID,
                 SAMPLE_EMAIL,
-                "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000"
+                "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000",
+                Role.EMPLOYEE
         );
         principal.eraseCredentials();
         return UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities());

@@ -1,3 +1,4 @@
+
 package eams.backend.auth.service;
 
 import eams.backend.auth.dto.RegisterRequest;
@@ -6,6 +7,7 @@ import eams.backend.employee.entity.Employee;
 import eams.backend.employee.entity.Role;
 import eams.backend.employee.repository.EmployeeRepository;
 import eams.backend.exception.DuplicateResourceException;
+
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,13 +32,15 @@ public class RegistrationService {
     }
 
     /**
-     * Registers a new employee account after normalizing profile attributes, checking duplicates,
-     * and hashing the raw password with BCrypt.
+     * Registers a new employee account after normalizing profile attributes,
+     * checking duplicates, and hashing the raw password with BCrypt.
      */
     @Transactional
     public RegisterResponse register(RegisterRequest request) {
         if (request == null) {
-            throw new IllegalArgumentException("Registration request must not be null.");
+            throw new IllegalArgumentException(
+                    "Registration request must not be null."
+            );
         }
 
         String normalizedEmployeeId = request.employeeId().trim();
@@ -46,10 +50,15 @@ public class RegistrationService {
         String normalizedDepartment = request.department().trim();
 
         if (employeeRepository.existsByEmployeeId(normalizedEmployeeId)) {
-            throw new DuplicateResourceException("Employee ID is already registered");
+            throw new DuplicateResourceException(
+                    "Employee ID is already registered"
+            );
         }
+
         if (employeeRepository.existsByEmailIgnoreCase(normalizedEmail)) {
-            throw new DuplicateResourceException("Email is already registered");
+            throw new DuplicateResourceException(
+                    "Email is already registered"
+            );
         }
 
         String encodedPassword = passwordEncoder.encode(request.password());
@@ -60,12 +69,13 @@ public class RegistrationService {
                 .email(normalizedEmail)
                 .phoneNumber(normalizedPhoneNumber)
                 .department(normalizedDepartment)
-                .password(encodedPassword)
                 .role(Role.EMPLOYEE)
+                .password(encodedPassword)
                 .enabled(true)
                 .build();
 
         employeeRepository.save(employee);
+
         return RegisterResponse.registeredSuccessfully();
     }
 }

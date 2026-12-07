@@ -38,6 +38,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import eams.backend.employee.entity.Role;
+
 @ExtendWith(MockitoExtension.class)
 class JwtAuthenticationFilterTest {
 
@@ -71,7 +73,8 @@ class JwtAuthenticationFilterTest {
         return new EmployeeUserDetails(
                 SAMPLE_EMPLOYEE_ID,
                 SAMPLE_EMAIL,
-                "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000"
+                "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000",
+                Role.EMPLOYEE
         );
     }
 

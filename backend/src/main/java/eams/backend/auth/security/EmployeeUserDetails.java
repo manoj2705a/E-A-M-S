@@ -2,6 +2,7 @@ package eams.backend.auth.security;
 
 import eams.backend.employee.entity.Employee;
 import eams.backend.employee.entity.Role;
+
 import org.springframework.security.core.CredentialsContainer;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -11,11 +12,6 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 
-/**
- * Spring Security {@link UserDetails} implementation backed by safe {@link Employee} authentication attributes.
- * Loads role authorities and account status dynamically from the persisted employee record and never exposes
- * password hashes or personal email addresses in {@link #toString()}.
- */
 public class EmployeeUserDetails implements UserDetails, CredentialsContainer {
 
     private final String employeeId;
@@ -29,12 +25,17 @@ public class EmployeeUserDetails implements UserDetails, CredentialsContainer {
         this(employeeId, username, password, Role.EMPLOYEE, true);
     }
 
+    public EmployeeUserDetails(String employeeId, String username, String password, Role role) {
+        this(employeeId, username, password, role, true);
+    }
+
     public EmployeeUserDetails(
             String employeeId,
             String username,
             String password,
             Role role,
             boolean enabled) {
+
         if (employeeId == null || employeeId.isBlank()) {
             throw new IllegalArgumentException("Employee ID must not be blank.");
         }
@@ -44,16 +45,20 @@ public class EmployeeUserDetails implements UserDetails, CredentialsContainer {
         if (password == null || password.isBlank()) {
             throw new IllegalArgumentException("Password must not be blank.");
         }
+
         this.employeeId = employeeId;
         this.username = username;
         this.password = password;
         this.role = Objects.requireNonNull(role, "Role must not be null.");
         this.enabled = enabled;
-        this.authorities = List.of(new SimpleGrantedAuthority(this.role.asAuthority()));
+        this.authorities = List.of(
+                new SimpleGrantedAuthority(this.role.asAuthority())
+        );
     }
 
     public static EmployeeUserDetails fromEmployee(Employee employee) {
         Objects.requireNonNull(employee, "Employee must not be null.");
+
         return new EmployeeUserDetails(
                 employee.getEmployeeId(),
                 employee.getEmail(),
@@ -119,7 +124,8 @@ public class EmployeeUserDetails implements UserDetails, CredentialsContainer {
         if (!(o instanceof EmployeeUserDetails other)) {
             return false;
         }
-        return Objects.equals(employeeId, other.employeeId) && Objects.equals(username, other.username);
+        return Objects.equals(employeeId, other.employeeId)
+                && Objects.equals(username, other.username);
     }
 
     @Override

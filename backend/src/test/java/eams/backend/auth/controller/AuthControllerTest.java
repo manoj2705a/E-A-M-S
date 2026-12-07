@@ -36,6 +36,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import eams.backend.employee.entity.Role;
+
 /**
  * Isolated MVC slice tests for {@link AuthController} and {@link GlobalExceptionHandler}.
  * Security filters are disabled ({@code addFilters = false}) to test controller mapping,
@@ -74,7 +76,8 @@ class AuthControllerTest {
                         "EMP-TEST-001",
                         "Sample Employee",
                         SAMPLE_EMAIL,
-                        "Engineering"
+                        "Engineering",
+                        Role.EMPLOYEE
                 )
         );
         when(authService.login(any(LoginRequest.class))).thenReturn(expected);
@@ -98,6 +101,7 @@ class AuthControllerTest {
                 .andExpect(jsonPath("$.employee.employeeName").value("Sample Employee"))
                 .andExpect(jsonPath("$.employee.email").value(SAMPLE_EMAIL))
                 .andExpect(jsonPath("$.employee.department").value("Engineering"))
+                .andExpect(jsonPath("$.employee.role").value("EMPLOYEE"))
                 .andExpect(jsonPath("$.password").doesNotExist())
                 .andExpect(jsonPath("$.employee.password").doesNotExist())
                 .andExpect(jsonPath("$.employee.phoneNumber").doesNotExist())

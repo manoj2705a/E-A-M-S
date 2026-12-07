@@ -1,3 +1,4 @@
+
 package eams.backend.auth.dto;
 
 import eams.backend.employee.entity.Role;
@@ -40,9 +41,6 @@ public record LoginResponse(
                 + "]";
     }
 
-    /**
-     * Safe subset of employee details included in authentication responses.
-     */
     public record EmployeeSummary(
             String employeeId,
             String employeeName,

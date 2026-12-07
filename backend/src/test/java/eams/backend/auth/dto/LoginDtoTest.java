@@ -14,6 +14,8 @@ import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import eams.backend.employee.entity.Role;
+
 class LoginDtoTest {
 
     private static ValidatorFactory validatorFactory;
@@ -127,7 +129,8 @@ class LoginDtoTest {
                 "EMP-SAMPLE-001",
                 "Sample Employee",
                 "sample.employee@example.test",
-                "Engineering"
+                "Engineering",
+                Role.EMPLOYEE
         );
         LoginResponse response = LoginResponse.success(dummyToken, 3600L, summary);
 
@@ -151,6 +154,7 @@ class LoginDtoTest {
         assertThat(employeeNode.get("employeeName").asString()).isEqualTo("Sample Employee");
         assertThat(employeeNode.get("email").asString()).isEqualTo("sample.employee@example.test");
         assertThat(employeeNode.get("department").asString()).isEqualTo("Engineering");
+        assertThat(employeeNode.get("role").asString()).isEqualTo("EMPLOYEE");
         assertThat(employeeNode.has("password")).isFalse();
         assertThat(employeeNode.has("phoneNumber")).isFalse();
         assertThat(employeeNode.has("id")).isFalse();

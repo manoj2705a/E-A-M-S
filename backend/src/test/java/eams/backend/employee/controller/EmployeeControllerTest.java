@@ -29,6 +29,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import eams.backend.employee.entity.Role;
+
 /**
  * Isolated MVC slice tests for {@link EmployeeController} and {@link GlobalExceptionHandler}.
  * Security filters are disabled ({@code addFilters = false}); full SecurityFilterChain
@@ -60,16 +62,18 @@ class EmployeeControllerTest {
     }
 
     private void authenticateAs(String employeeId, String email) {
-        EmployeeUserDetails principal = new EmployeeUserDetails(
-                employeeId,
-                email,
-                "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000"
-        );
-        principal.eraseCredentials();
-        SecurityContextHolder.getContext().setAuthentication(
-                UsernamePasswordAuthenticationToken.authenticated(principal, null, principal.getAuthorities())
-        );
-    }
+    EmployeeUserDetails principal = new EmployeeUserDetails(
+            employeeId,
+            email,
+            "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000",
+            Role.EMPLOYEE
+    );
+    principal.eraseCredentials();
+    SecurityContextHolder.getContext().setAuthentication(
+            UsernamePasswordAuthenticationToken.authenticated(
+                    principal, null, principal.getAuthorities())
+    );
+  }
 
     @Test
     void shouldReturnAuthenticatedEmployeeProfileAndIgnoreQueryParamSpoofing() throws Exception {

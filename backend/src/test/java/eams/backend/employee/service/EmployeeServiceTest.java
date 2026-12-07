@@ -16,6 +16,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import org.springframework.security.crypto.password.PasswordEncoder;
 
 import java.time.Instant;
 import java.util.List;
@@ -30,12 +31,16 @@ import static org.mockito.Mockito.when;
 @ExtendWith(MockitoExtension.class)
 class EmployeeServiceTest {
 
+    
     private static final String SAMPLE_EMPLOYEE_ID = "EMP-001";
     private static final String SAMPLE_NAME = "Sample Employee";
     private static final String SAMPLE_EMAIL = "sample.employee@example.test";
     private static final String SAMPLE_PHONE = "9876543210";
     private static final String SAMPLE_DEPARTMENT = "IT";
     private static final String SAMPLE_HASH = "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000";
+
+    @Mock
+    private PasswordEncoder passwordEncoder;
 
     @Mock
     private EmployeeRepository employeeRepository;
@@ -45,7 +50,7 @@ class EmployeeServiceTest {
 
     @BeforeEach
     void setUp() {
-        employeeService = new EmployeeService(employeeRepository);
+        employeeService = new EmployeeService(employeeRepository, passwordEncoder);
     }
 
     @Test

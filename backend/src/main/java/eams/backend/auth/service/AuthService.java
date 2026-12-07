@@ -1,3 +1,4 @@
+
 package eams.backend.auth.service;
 
 import eams.backend.auth.dto.LoginRequest;
@@ -9,7 +10,9 @@ import eams.backend.auth.security.TokenRevocationService;
 import eams.backend.employee.entity.Employee;
 import eams.backend.employee.entity.Role;
 import eams.backend.employee.repository.EmployeeRepository;
+
 import io.jsonwebtoken.JwtException;
+
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -51,6 +54,7 @@ public class AuthService {
         if (request == null) {
             throw new IllegalArgumentException("Login request must not be null.");
         }
+
         if (request.email() == null || request.email().isBlank()
                 || request.password() == null || request.password().isBlank()) {
             throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
@@ -58,9 +62,11 @@ public class AuthService {
 
         String normalizedEmail = request.email().trim();
         Authentication authentication;
+
         try {
             authentication = authenticationManager.authenticate(
-                    UsernamePasswordAuthenticationToken.unauthenticated(normalizedEmail, request.password())
+                    UsernamePasswordAuthenticationToken.unauthenticated(
+                            normalizedEmail, request.password())
             );
         } catch (AuthenticationException ex) {
             throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
@@ -72,6 +78,7 @@ public class AuthService {
         }
 
         String employeeId = userDetails.getEmployeeId();
+
         if (employeeId == null || employeeId.isBlank()) {
             throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
         }
@@ -98,6 +105,7 @@ public class AuthService {
      */
     public LogoutResponse logout(String authorizationHeader) {
         String token = extractBearerToken(authorizationHeader);
+
         if (token == null) {
             throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
         }
@@ -112,11 +120,15 @@ public class AuthService {
     }
 
     private static String extractBearerToken(String authorizationHeader) {
-        if (authorizationHeader == null || authorizationHeader.length() <= BEARER_PREFIX.length()
-                || !authorizationHeader.regionMatches(true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
+        if (authorizationHeader == null
+                || authorizationHeader.length() <= BEARER_PREFIX.length()
+                || !authorizationHeader.regionMatches(
+                        true, 0, BEARER_PREFIX, 0, BEARER_PREFIX.length())) {
             return null;
         }
+
         String token = authorizationHeader.substring(BEARER_PREFIX.length()).trim();
+
         return token.isEmpty() ? null : token;
     }
 }

@@ -36,9 +36,6 @@ public class EmployeeUserDetailsService implements UserDetailsService {
         return EmployeeUserDetails.fromEmployee(employee);
     }
 
-    /**
-     * Loads {@link EmployeeUserDetails} by stable business {@code employeeId} for authenticated JWT requests.
-     */
     @Transactional(readOnly = true)
     public EmployeeUserDetails loadUserByEmployeeId(String employeeId) throws UsernameNotFoundException {
         if (employeeId == null || employeeId.isBlank()) {
@@ -48,6 +45,10 @@ public class EmployeeUserDetailsService implements UserDetailsService {
         String normalizedEmployeeId = employeeId.trim();
         Employee employee = employeeRepository.findByEmployeeId(normalizedEmployeeId)
                 .orElseThrow(() -> new UsernameNotFoundException(GENERIC_AUTH_FAILURE_MESSAGE));
+
+        if (!employee.isEnabled()) {
+            throw new UsernameNotFoundException(GENERIC_AUTH_FAILURE_MESSAGE);
+        }
 
         return EmployeeUserDetails.fromEmployee(employee);
     }
