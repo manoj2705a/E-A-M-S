@@ -1,5 +1,6 @@
 package eams.backend.auth.security;
 
+import eams.backend.employee.entity.Role;
 import io.jsonwebtoken.Claims;
 import io.jsonwebtoken.ExpiredJwtException;
 import io.jsonwebtoken.Jwts;
@@ -302,5 +303,49 @@ class JwtAuthenticationFilterTest {
         assertThat(filter.shouldNotFilter(getRegister)).isFalse();
         assertThat(filter.shouldNotFilter(postLogout)).isFalse();
         assertThat(filter.shouldNotFilter(getProfile)).isFalse();
+    }
+
+    @Test
+    void shouldAuthenticateHrRoleAndRejectDisabledAccountOnJwtRequest() throws ServletException, IOException {
+        EmployeeUserDetails hrUser = new EmployeeUserDetails(
+                "EMP-HR-01",
+                "hr@example.test",
+                "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000",
+                Role.HR,
+                true
+        );
+        when(jwtService.parseAndValidateClaims(SAMPLE_TOKEN)).thenReturn(claimsWithSubject("EMP-HR-01"));
+        when(employeeUserDetailsService.loadUserByEmployeeId("EMP-HR-01")).thenReturn(hrUser);
+
+        MockHttpServletRequest hrRequest = new MockHttpServletRequest("GET", "/api/hr/dashboard");
+        hrRequest.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + SAMPLE_TOKEN);
+        MockHttpServletResponse hrResponse = new MockHttpServletResponse();
+        FilterChain hrChain = mock(FilterChain.class);
+        filter.doFilter(hrRequest, hrResponse, hrChain);
+
+        Authentication hrAuth = SecurityContextHolder.getContext().getAuthentication();
+        assertThat(hrAuth).isNotNull();
+        assertThat(hrAuth.getAuthorities()).extracting(Object::toString).containsExactly("ROLE_HR");
+        verify(hrChain).doFilter(hrRequest, hrResponse);
+
+        SecurityContextHolder.clearContext();
+        EmployeeUserDetails disabledUser = new EmployeeUserDetails(
+                "EMP-DIS-01",
+                "disabled@example.test",
+                "$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000",
+                Role.EMPLOYEE,
+                false
+        );
+        when(jwtService.parseAndValidateClaims(SAMPLE_TOKEN)).thenReturn(claimsWithSubject("EMP-DIS-01"));
+        when(employeeUserDetailsService.loadUserByEmployeeId("EMP-DIS-01")).thenReturn(disabledUser);
+
+        MockHttpServletRequest disabledRequest = new MockHttpServletRequest("GET", "/api/employees/profile");
+        disabledRequest.addHeader(HttpHeaders.AUTHORIZATION, "Bearer " + SAMPLE_TOKEN);
+        MockHttpServletResponse disabledResponse = new MockHttpServletResponse();
+        FilterChain disabledChain = mock(FilterChain.class);
+        filter.doFilter(disabledRequest, disabledResponse, disabledChain);
+
+        assertThat(SecurityContextHolder.getContext().getAuthentication()).isNull();
+        verify(disabledChain).doFilter(disabledRequest, disabledResponse);
     }
 }

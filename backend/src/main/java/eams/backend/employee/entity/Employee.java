@@ -2,6 +2,8 @@ package eams.backend.employee.entity;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
@@ -60,6 +62,15 @@ public class Employee {
     @Column(name = "password", nullable = false, length = 255)
     private String password;
 
+    @Enumerated(EnumType.STRING)
+    @Column(name = "role", nullable = false, length = 20, columnDefinition = "varchar(20) not null default 'EMPLOYEE'")
+    @Builder.Default
+    private Role role = Role.EMPLOYEE;
+
+    @Column(name = "enabled", nullable = false, columnDefinition = "boolean not null default true")
+    @Builder.Default
+    private boolean enabled = true;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
 
@@ -68,6 +79,9 @@ public class Employee {
 
     @PrePersist
     protected void onCreate() {
+        if (this.role == null) {
+            this.role = Role.EMPLOYEE;
+        }
         Instant now = Instant.now();
         this.createdAt = now;
         this.updatedAt = now;
@@ -75,6 +89,9 @@ public class Employee {
 
     @PreUpdate
     protected void onUpdate() {
+        if (this.role == null) {
+            this.role = Role.EMPLOYEE;
+        }
         this.updatedAt = Instant.now();
     }
 

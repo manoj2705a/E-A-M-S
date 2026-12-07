@@ -3,6 +3,7 @@ package eams.backend.auth.service;
 import eams.backend.auth.dto.RegisterRequest;
 import eams.backend.auth.dto.RegisterResponse;
 import eams.backend.employee.entity.Employee;
+import eams.backend.employee.entity.Role;
 import eams.backend.employee.repository.EmployeeRepository;
 import eams.backend.exception.DuplicateResourceException;
 import org.junit.jupiter.api.BeforeEach;
@@ -69,6 +70,8 @@ class RegistrationServiceTest {
         assertThat(saved.getDepartment()).isEqualTo("Engineering");
         assertThat(saved.getPassword()).isEqualTo(hashedPassword);
         assertThat(saved.getPassword()).isNotEqualTo("StrongPass#2026");
+        assertThat(saved.getRole()).isEqualTo(Role.EMPLOYEE);
+        assertThat(saved.isEnabled()).isTrue();
 
         verify(passwordEncoder).encode("StrongPass#2026");
     }

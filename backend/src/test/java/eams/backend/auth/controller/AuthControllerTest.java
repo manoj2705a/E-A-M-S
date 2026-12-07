@@ -282,6 +282,37 @@ class AuthControllerTest {
     }
 
     @Test
+    void shouldIgnoreClientSuppliedRoleOnRegistration() throws Exception {
+        when(registrationService.register(any(RegisterRequest.class)))
+                .thenReturn(RegisterResponse.registeredSuccessfully());
+
+        String payloadWithRole = jsonMapper.writeValueAsString(Map.of(
+                "employeeName", "Sample Employee",
+                "employeeId", "EMP-REG-002",
+                "email", SAMPLE_EMAIL,
+                "phoneNumber", "+15550100201",
+                "department", "HR",
+                "password", SAMPLE_PASSWORD,
+                "role", "HR"
+        ));
+
+        mockMvc.perform(post(REGISTER_ENDPOINT)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(payloadWithRole))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.success").value(true));
+
+        verify(registrationService).register(new RegisterRequest(
+                "Sample Employee",
+                "EMP-REG-002",
+                SAMPLE_EMAIL,
+                "+15550100201",
+                "HR",
+                SAMPLE_PASSWORD
+        ));
+    }
+
+    @Test
     void shouldReturn400ValidationErrorsOnInvalidRegistrationPayloadWithoutExposingPassword() throws Exception {
         String invalidPayload = jsonMapper.writeValueAsString(Map.of(
                 "employeeName", "",

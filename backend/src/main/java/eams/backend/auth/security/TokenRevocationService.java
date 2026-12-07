@@ -5,6 +5,7 @@ import eams.backend.auth.repository.RevokedTokenRepository;
 import io.jsonwebtoken.Claims;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
@@ -105,8 +106,12 @@ public class TokenRevocationService {
     }
 
     /**
-     * Removes expired entries from {@code revoked_tokens}. Intended for manual or future scheduled cleanup.
+     * Periodically removes expired entries from {@code revoked_tokens}.
      */
+    @Scheduled(
+            fixedDelayString = "${app.jwt.revocation-cleanup-interval-ms:3600000}",
+            initialDelayString = "${app.jwt.revocation-cleanup-initial-delay-ms:3600000}"
+    )
     @Transactional
     public long purgeExpiredTokens() {
         return revokedTokenRepository.deleteByExpiresAtBefore(clock.instant());

@@ -7,6 +7,7 @@ import eams.backend.auth.security.EmployeeUserDetails;
 import eams.backend.auth.security.JwtService;
 import eams.backend.auth.security.TokenRevocationService;
 import eams.backend.employee.entity.Employee;
+import eams.backend.employee.entity.Role;
 import eams.backend.employee.repository.EmployeeRepository;
 import io.jsonwebtoken.JwtException;
 import org.springframework.security.authentication.AuthenticationManager;
@@ -85,7 +86,8 @@ public class AuthService {
                 employee.getEmployeeId(),
                 employee.getEmployeeName(),
                 employee.getEmail(),
-                employee.getDepartment()
+                employee.getDepartment(),
+                employee.getRole() != null ? employee.getRole() : Role.EMPLOYEE
         );
 
         return LoginResponse.success(accessToken, expiresInSeconds, employeeSummary);

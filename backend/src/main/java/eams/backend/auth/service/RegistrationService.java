@@ -3,6 +3,7 @@ package eams.backend.auth.service;
 import eams.backend.auth.dto.RegisterRequest;
 import eams.backend.auth.dto.RegisterResponse;
 import eams.backend.employee.entity.Employee;
+import eams.backend.employee.entity.Role;
 import eams.backend.employee.repository.EmployeeRepository;
 import eams.backend.exception.DuplicateResourceException;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -60,6 +61,8 @@ public class RegistrationService {
                 .phoneNumber(normalizedPhoneNumber)
                 .department(normalizedDepartment)
                 .password(encodedPassword)
+                .role(Role.EMPLOYEE)
+                .enabled(true)
                 .build();
 
         employeeRepository.save(employee);

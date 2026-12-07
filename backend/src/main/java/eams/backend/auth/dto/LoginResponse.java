@@ -1,5 +1,7 @@
 package eams.backend.auth.dto;
 
+import eams.backend.employee.entity.Role;
+
 /**
  * Immutable response DTO returned after successful employee authentication.
  * Contains only safe employee profile summary fields and never exposes credentials.
@@ -45,7 +47,16 @@ public record LoginResponse(
             String employeeId,
             String employeeName,
             String email,
-            String department
+            String department,
+            Role role
     ) {
+
+        public EmployeeSummary(
+                String employeeId,
+                String employeeName,
+                String email,
+                String department) {
+            this(employeeId, employeeName, email, department, Role.EMPLOYEE);
+        }
     }
 }

@@ -1,6 +1,7 @@
 package eams.backend.auth.security;
 
 import eams.backend.employee.entity.Employee;
+import eams.backend.employee.entity.Role;
 import eams.backend.employee.repository.EmployeeRepository;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -9,6 +10,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.DisabledException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.GrantedAuthority;
@@ -203,5 +205,48 @@ class EmployeeUserDetailsServiceTest {
         assertThatThrownBy(() -> employeeUserDetailsService.loadUserByEmployeeId("   "))
                 .isInstanceOf(UsernameNotFoundException.class)
                 .hasMessage("Invalid credentials");
+    }
+
+    @Test
+    void shouldLoadHrRoleDynamicallyFromDatabase() {
+        employeeRepository.saveAndFlush(Employee.builder()
+                .employeeId("EMP-HR-UDS")
+                .employeeName("HR User")
+                .email("hr.uds@example.test")
+                .phoneNumber("+15550100077")
+                .department("HR")
+                .password(encodedPassword)
+                .role(Role.HR)
+                .enabled(true)
+                .build());
+
+        EmployeeUserDetails byEmail = (EmployeeUserDetails) employeeUserDetailsService.loadUserByUsername("hr.uds@example.test");
+        EmployeeUserDetails byId = employeeUserDetailsService.loadUserByEmployeeId("EMP-HR-UDS");
+
+        assertThat(byEmail.getRole()).isEqualTo(Role.HR);
+        assertThat(byEmail.getAuthorities()).extracting(GrantedAuthority::getAuthority).containsExactly("ROLE_HR");
+        assertThat(byId.getAuthorities()).extracting(GrantedAuthority::getAuthority).containsExactly("ROLE_HR");
+        assertThat(byEmail.isEnabled()).isTrue();
+    }
+
+    @Test
+    void shouldRejectDisabledEmployeeDuringAuthentication() {
+        employeeRepository.saveAndFlush(Employee.builder()
+                .employeeId("EMP-DISABLED-UDS")
+                .employeeName("Disabled User")
+                .email("disabled.uds@example.test")
+                .phoneNumber("+15550100066")
+                .department("IT")
+                .password(encodedPassword)
+                .role(Role.EMPLOYEE)
+                .enabled(false)
+                .build());
+
+        UserDetails loaded = employeeUserDetailsService.loadUserByUsername("disabled.uds@example.test");
+        assertThat(loaded.isEnabled()).isFalse();
+
+        assertThatThrownBy(() -> authenticationManager.authenticate(
+                new UsernamePasswordAuthenticationToken("disabled.uds@example.test", SAMPLE_RAW_PASSWORD)
+        )).isInstanceOf(DisabledException.class);
     }
 }

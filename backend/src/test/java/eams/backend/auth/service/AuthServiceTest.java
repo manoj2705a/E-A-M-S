@@ -7,6 +7,7 @@ import eams.backend.auth.security.EmployeeUserDetails;
 import eams.backend.auth.security.JwtService;
 import eams.backend.auth.security.TokenRevocationService;
 import eams.backend.employee.entity.Employee;
+import eams.backend.employee.entity.Role;
 import eams.backend.employee.repository.EmployeeRepository;
 import io.jsonwebtoken.ExpiredJwtException;
 import org.junit.jupiter.api.BeforeEach;
@@ -110,6 +111,7 @@ class AuthServiceTest {
         assertThat(response.employee().employeeName()).isEqualTo("Sample Auth User");
         assertThat(response.employee().email()).isEqualTo(SAMPLE_EMAIL);
         assertThat(response.employee().department()).isEqualTo("Engineering");
+        assertThat(response.employee().role()).isEqualTo(Role.EMPLOYEE);
 
         InOrder order = inOrder(authenticationManager, employeeRepository, jwtService);
         order.verify(authenticationManager).authenticate(any(Authentication.class));
@@ -248,6 +250,34 @@ class AuthServiceTest {
         assertThatThrownBy(() -> authService.logout("Bearer " + SAMPLE_TOKEN))
                 .isInstanceOf(BadCredentialsException.class)
                 .hasMessage("Invalid email or password");
+    }
+
+    @Test
+    void shouldReturnHrRoleInLoginResponseForHrUser() {
+        Employee hrEmployee = Employee.builder()
+                .id(2L)
+                .employeeId("EMP-HR-001")
+                .employeeName("HR Admin")
+                .email("hr@example.test")
+                .phoneNumber("+15550100999")
+                .department("HR")
+                .password("$2a$10$dummyhashedpasswordvaluefortestingonly0000000000000")
+                .role(Role.HR)
+                .enabled(true)
+                .build();
+        EmployeeUserDetails hrPrincipal = EmployeeUserDetails.fromEmployee(hrEmployee);
+        hrPrincipal.eraseCredentials();
+        Authentication hrAuth = UsernamePasswordAuthenticationToken.authenticated(
+                hrPrincipal, null, hrPrincipal.getAuthorities());
+
+        when(authenticationManager.authenticate(any(Authentication.class))).thenReturn(hrAuth);
+        when(employeeRepository.findByEmployeeId("EMP-HR-001")).thenReturn(Optional.of(hrEmployee));
+        when(jwtService.generateToken("EMP-HR-001")).thenReturn(SAMPLE_TOKEN);
+        when(jwtService.getExpirationSeconds()).thenReturn(3600L);
+
+        LoginResponse response = authService.login(new LoginRequest("hr@example.test", SAMPLE_RAW_PASSWORD));
+
+        assertThat(response.employee().role()).isEqualTo(Role.HR);
     }
 
     private Throwable catchBadCredentials(LoginRequest request) {

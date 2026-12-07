@@ -2,17 +2,23 @@ package eams.backend.employee.service;
 
 import eams.backend.employee.dto.EmployeeResponse;
 import eams.backend.employee.entity.Employee;
+import eams.backend.employee.entity.Role;
 import eams.backend.employee.repository.EmployeeRepository;
 import eams.backend.exception.ResourceNotFoundException;
+import eams.backend.hr.dto.HrEmployeeListResponse;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.PageImpl;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Sort;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -69,6 +75,7 @@ class EmployeeServiceTest {
         assertThat(response.employee().email()).isEqualTo(SAMPLE_EMAIL);
         assertThat(response.employee().phoneNumber()).isEqualTo(SAMPLE_PHONE);
         assertThat(response.employee().department()).isEqualTo(SAMPLE_DEPARTMENT);
+        assertThat(response.employee().role()).isEqualTo(Role.EMPLOYEE);
 
         String responseRendered = response.toString();
         String profileRendered = response.employee().toString();
@@ -107,5 +114,71 @@ class EmployeeServiceTest {
         }
 
         verifyNoInteractions(employeeRepository);
+    }
+
+    @Test
+    void shouldReturnSafeEmployeeDetailsForHrAndThrow404WhenMissing() {
+        Employee entity = Employee.builder()
+                .id(55L)
+                .employeeId(SAMPLE_EMPLOYEE_ID)
+                .employeeName(SAMPLE_NAME)
+                .email(SAMPLE_EMAIL)
+                .phoneNumber(SAMPLE_PHONE)
+                .department(SAMPLE_DEPARTMENT)
+                .password(SAMPLE_HASH)
+                .role(Role.HR)
+                .enabled(false)
+                .build();
+        when(employeeRepository.findByEmployeeId(SAMPLE_EMPLOYEE_ID)).thenReturn(Optional.of(entity));
+        when(employeeRepository.findByEmployeeId("EMP-MISSING")).thenReturn(Optional.empty());
+
+        EmployeeResponse response = employeeService.getEmployeeDetailsForHr("  " + SAMPLE_EMPLOYEE_ID + "  ");
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.message()).isEqualTo("Employee details fetched successfully");
+        assertThat(response.employee().role()).isEqualTo(Role.HR);
+        assertThat(response.employee().enabled()).isFalse();
+
+        assertThatThrownBy(() -> employeeService.getEmployeeDetailsForHr("EMP-MISSING"))
+                .isInstanceOf(ResourceNotFoundException.class)
+                .hasMessage("Employee not found");
+    }
+
+    @Test
+    void shouldPaginateNormalizeFiltersAndRedactListToStringForHrDirectory() {
+        Employee entity = Employee.builder()
+                .id(55L)
+                .employeeId(SAMPLE_EMPLOYEE_ID)
+                .employeeName(SAMPLE_NAME)
+                .email(SAMPLE_EMAIL)
+                .phoneNumber(SAMPLE_PHONE)
+                .department(SAMPLE_DEPARTMENT)
+                .password(SAMPLE_HASH)
+                .role(Role.EMPLOYEE)
+                .enabled(true)
+                .build();
+        PageRequest expectedPageable = PageRequest.of(0, 10, Sort.by(Sort.Direction.ASC, "employeeId"));
+        when(employeeRepository.searchEmployees("sample", "it", Role.EMPLOYEE, true, expectedPageable))
+                .thenReturn(new PageImpl<>(List.of(entity), expectedPageable, 1L));
+
+        HrEmployeeListResponse response = employeeService.getEmployeesForHr(
+                "  Sample ", " IT ", Role.EMPLOYEE, true, 0, 10);
+
+        assertThat(response.success()).isTrue();
+        assertThat(response.message()).isEqualTo("Employees fetched successfully");
+        assertThat(response.employees()).hasSize(1);
+        assertThat(response.employees().get(0).employeeId()).isEqualTo(SAMPLE_EMPLOYEE_ID);
+        assertThat(response.totalElements()).isEqualTo(1L);
+        assertThat(response.totalPages()).isEqualTo(1);
+        assertThat(response.hasNext()).isFalse();
+        assertThat(response.hasPrevious()).isFalse();
+        assertThat(response.toString()).contains("[PROTECTED").doesNotContain(SAMPLE_EMAIL, SAMPLE_HASH);
+
+        assertThatThrownBy(() -> employeeService.getEmployeesForHr(null, null, null, null, -1, 10))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> employeeService.getEmployeesForHr(null, null, null, null, 0, 0))
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> employeeService.getEmployeesForHr(null, null, null, null, 0, 101))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 }
