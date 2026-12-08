@@ -24,8 +24,6 @@ export async function loginEmployee(email, password) {
   localStorage.setItem('eams_access_token', data.accessToken);
   localStorage.setItem('eams_user', JSON.stringify(data.employee || {}));
   localStorage.setItem('eams_role', 'EMPLOYEE');
-  localStorage.removeItem('eams_employee_attendance_today');
-  window.dispatchEvent(new Event('eams:attendance-updated'));
 
   return data;
 }
@@ -40,6 +38,4 @@ export function logout() {
   localStorage.removeItem('eams_access_token');
   localStorage.removeItem('eams_user');
   localStorage.removeItem('eams_role');
-  localStorage.removeItem('eams_employee_attendance_today');
-  window.dispatchEvent(new Event('eams:attendance-updated'));
 }
