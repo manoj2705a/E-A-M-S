@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import {
   Search,
   Users,
   User,
+  UserPlus,
   Mail,
   Phone,
   Building2,
@@ -15,8 +17,10 @@ import {
   ChevronRight,
   ShieldCheck,
   ShieldAlert,
+  ArrowUpRight,
 } from "lucide-react";
 import api from "../../services/api";
+import HRWorkspaceShell from "./HRWorkspaceShell";
 import "./EmployeeManagement.css";
 
 const PAGE_SIZE = 10;
@@ -192,6 +196,7 @@ function EmployeeManagement() {
   const closeDetails = () => setSelectedEmployee(null);
 
   return (
+    <HRWorkspaceShell role="HR">
     <main className="employee-management-page">
       <style>{`
         .employee-pagination {
@@ -253,19 +258,26 @@ function EmployeeManagement() {
 
       <div className="employee-management-header">
         <div>
+          <p className="eams-eyebrow">HR EMPLOYEE DIRECTORY</p>
           <h1>Employee Management</h1>
-          <p>View employee information and manage account status.</p>
+          <p>View employee profiles, credentials, and manage account status.</p>
         </div>
 
-        <button
-          type="button"
-          className="employee-refresh-button"
-          onClick={() => fetchEmployees(page)}
-          disabled={loading}
-        >
-          <RefreshCw size={17} />
-          Refresh
-        </button>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
+          <button
+            type="button"
+            className="employee-refresh-button"
+            onClick={() => fetchEmployees(page)}
+            disabled={loading}
+          >
+            <RefreshCw size={17} />
+            Refresh
+          </button>
+          <Link to="/hr/register" className="employee-register-link">
+            <UserPlus size={16} />
+            Register Employee
+          </Link>
+        </div>
       </div>
 
       <section className="employee-stat-grid">
@@ -402,12 +414,20 @@ function EmployeeManagement() {
                       </td>
                       <td>
                         <div className="employee-action-cell">
+                          {employeeId && (
+                            <Link
+                              to={`/hr/employees/${encodeURIComponent(String(employeeId))}`}
+                              className="employee-profile-link"
+                            >
+                              Full Profile <ArrowUpRight size={14} />
+                            </Link>
+                          )}
                           <button
                             type="button"
                             className="employee-view-button"
                             onClick={() => setSelectedEmployee(employee)}
                           >
-                            <Eye size={16} /> View
+                            <Eye size={16} /> Quick View
                           </button>
                           <button
                             type="button"
@@ -494,13 +514,25 @@ function EmployeeManagement() {
               <div><Users size={19} /><span>Status</span><strong>{getEmployeeStatus(selectedEmployee)}</strong></div>
             </div>
 
-            <button type="button" className="employee-modal-done" onClick={closeDetails}>
-              Close
-            </button>
+            <div style={{ display: "flex", gap: 10 }}>
+              {selectedEmployee.employeeId && (
+                <Link
+                  to={`/hr/employees/${encodeURIComponent(String(selectedEmployee.employeeId))}`}
+                  className="employee-modal-done"
+                  style={{ textAlign: "center", textDecoration: "none" }}
+                >
+                  Open Full Profile
+                </Link>
+              )}
+              <button type="button" className="employee-modal-done secondary" onClick={closeDetails}>
+                Close
+              </button>
+            </div>
           </section>
         </div>
       )}
     </main>
+    </HRWorkspaceShell>
   );
 }
 

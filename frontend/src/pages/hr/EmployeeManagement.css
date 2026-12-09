@@ -1,10 +1,9 @@
 
 .employee-management-page {
   width: 100%;
-  min-height: 100vh;
-  padding: 28px;
-  background: #f5f7fb;
-  color: #1e293b;
+  padding: 0;
+  background: transparent;
+  color: #162e26;
   box-sizing: border-box;
 }
 
@@ -14,23 +13,25 @@
 
 .employee-management-header {
   display: flex;
-  align-items: center;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 16px;
-  margin-bottom: 25px;
+  margin-bottom: 22px;
 }
 
 .employee-management-header h1 {
-  margin: 0 0 7px;
+  margin: 0 0 6px;
+  font-family: Manrope, sans-serif;
+  color: #12342d;
   font-size: 28px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .employee-management-header p,
 .employee-list-heading p {
   margin: 0;
-  color: #64748b;
-  font-size: 14px;
+  color: #5b7167;
+  font-size: 13px;
 }
 
 .employee-refresh-button {
@@ -38,18 +39,32 @@
   align-items: center;
   justify-content: center;
   gap: 8px;
-  padding: 11px 17px;
-  border: 1px solid #dbe2ea;
-  border-radius: 9px;
+  padding: 10px 15px;
+  border: 1px solid #d5e2db;
+  border-radius: 10px;
   background: #ffffff;
-  color: #334155;
-  font-size: 14px;
-  font-weight: 600;
+  color: #12342d;
+  font-size: 13px;
+  font-weight: 700;
   cursor: pointer;
 }
 
+.employee-register-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #12342d 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 6px 16px rgba(18, 52, 45, 0.16);
+}
+
 .employee-refresh-button:hover {
-  background: #f1f5f9;
+  background: #f3f8f5;
 }
 
 .employee-refresh-button:disabled {
@@ -61,19 +76,19 @@
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 18px;
-  margin-bottom: 25px;
+  margin-bottom: 22px;
 }
 
 .employee-stat-card {
   display: flex;
   align-items: center;
   gap: 16px;
-  min-height: 110px;
+  min-height: 104px;
   padding: 20px;
-  border: 1px solid #e8edf4;
-  border-radius: 13px;
+  border: 1px solid #e2ece6;
+  border-radius: 14px;
   background: #ffffff;
-  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035);
+  box-shadow: 0 3px 12px rgba(18, 52, 45, 0.035);
 }
 
 .employee-stat-icon {
@@ -87,39 +102,41 @@
 }
 
 .employee-stat-icon.total {
-  background: #e9efff;
-  color: #4263c7;
+  background: #e6f6f0;
+  color: #0f766e;
 }
 
 .employee-stat-icon.active {
-  background: #e5f8ed;
-  color: #159653;
+  background: #ecfdf5;
+  color: #15803d;
 }
 
 .employee-stat-icon.inactive {
-  background: #fff0e5;
-  color: #d97706;
+  background: #fffbeb;
+  color: #b45309;
 }
 
 .employee-stat-card p {
-  margin: 0 0 7px;
-  color: #64748b;
+  margin: 0 0 6px;
+  color: #6b7f76;
   font-size: 13px;
+  font-weight: 600;
 }
 
 .employee-stat-card h2 {
   margin: 0;
-  color: #172554;
+  font-family: Manrope, sans-serif;
+  color: #12342d;
   font-size: 25px;
-  font-weight: 700;
+  font-weight: 800;
 }
 
 .employee-list-section {
   padding: 23px;
-  border: 1px solid #e8edf4;
-  border-radius: 13px;
+  border: 1px solid #e2ece6;
+  border-radius: 14px;
   background: #ffffff;
-  box-shadow: 0 3px 12px rgba(15, 23, 42, 0.035);
+  box-shadow: 0 3px 12px rgba(18, 52, 45, 0.035);
 }
 
 .employee-list-heading {
@@ -138,10 +155,10 @@
 .employee-result-count {
   padding: 7px 11px;
   border-radius: 20px;
-  background: #eef2ff;
-  color: #4258a8;
+  background: #edf5ef;
+  color: #205b46;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   white-space: nowrap;
 }
 
@@ -158,43 +175,43 @@
   gap: 10px;
   min-height: 43px;
   padding: 0 12px;
-  border: 1px solid #dce3ec;
+  border: 1px solid #cbd9d1;
   border-radius: 8px;
-  color: #94a3b8;
+  color: #7b8e85;
 }
 
 .employee-search-box:focus-within {
-  border-color: #647fe0;
-  box-shadow: 0 0 0 3px rgba(100, 127, 224, 0.1);
+  border-color: #059669;
+  box-shadow: 0 0 0 3px rgba(5, 150, 105, 0.12);
 }
 
 .employee-search-box input {
   width: 100%;
   border: none;
   outline: none;
-  color: #334155;
+  color: #162e26;
   background: transparent;
   font-size: 13px;
 }
 
 .employee-search-box input::placeholder {
-  color: #94a3b8;
+  color: #82928a;
 }
 
 .employee-filter-row select {
   width: 100%;
   min-height: 43px;
   padding: 0 11px;
-  border: 1px solid #dce3ec;
+  border: 1px solid #cbd9d1;
   border-radius: 8px;
   outline: none;
   background: #ffffff;
-  color: #334155;
+  color: #162e26;
   font-size: 13px;
 }
 
 .employee-filter-row select:focus {
-  border-color: #647fe0;
+  border-color: #059669;
 }
 
 .employee-table-wrapper {
@@ -229,14 +246,14 @@
 }
 
 .employee-table tbody tr:hover {
-  background: #fafbff;
+  background: #f5f9f6;
 }
 
 .employee-name-cell {
   display: flex;
   align-items: center;
   gap: 10px;
-  color: #1e293b;
+  color: #162e26;
   font-weight: 600;
 }
 
@@ -247,8 +264,8 @@
   justify-content: center;
   flex-shrink: 0;
   border-radius: 50%;
-  background: #e9efff;
-  color: #405bc0;
+  background: #e2f1e6;
+  color: #205b46;
   font-weight: 700;
 }
 
@@ -281,22 +298,35 @@
   color: #64748b;
 }
 
+.employee-profile-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 7px 11px;
+  border-radius: 7px;
+  background: linear-gradient(135deg, #12342d 0%, #059669 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
 .employee-view-button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   padding: 7px 11px;
-  border: 1px solid #dbe4ff;
+  border: 1px solid #d5e2db;
   border-radius: 7px;
-  background: #f3f6ff;
-  color: #425fc4;
+  background: #edf5ef;
+  color: #205b46;
   font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .employee-view-button:hover {
-  background: #e8edff;
+  background: #dfeee4;
 }
 
 .employee-message {
@@ -442,19 +472,25 @@
 }
 
 .employee-modal-done {
+  flex: 1;
   width: 100%;
   padding: 11px;
   border: none;
   border-radius: 8px;
-  background: #425fc4;
+  background: linear-gradient(135deg, #12342d 0%, #059669 100%);
   color: #ffffff;
   font-size: 14px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
+.employee-modal-done.secondary {
+  background: #eef3f0;
+  color: #162e26;
+}
+
 .employee-modal-done:hover {
-  background: #344da7;
+  opacity: 0.94;
 }
 
 @media (max-width: 900px) {

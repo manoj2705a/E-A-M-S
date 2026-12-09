@@ -18,7 +18,7 @@ import {
 import api from "../../services/api";
 import HRWorkspaceShell from "./HRWorkspaceShell";
 
-function PageTitle({ eyebrow, title, subtitle }) {
+function PageTitle({ eyebrow, title, subtitle, action }) {
   return (
     <div className="eams-page-title">
       <div>
@@ -26,6 +26,7 @@ function PageTitle({ eyebrow, title, subtitle }) {
         <h1>{title}</h1>
         {subtitle && <p>{subtitle}</p>}
       </div>
+      {action}
     </div>
   );
 }
@@ -62,28 +63,22 @@ function todayLabel() {
 
 const quickActions = [
   {
-    title: "Manage employees",
-    description: "View employee records and details",
-    to: "/hr/employees",
-    icon: Users,
-  },
-  {
-    title: "Attendance monitoring",
-    description: "Review daily attendance and filters",
-    to: "/hr/monitoring",
-    icon: ClipboardList,
+    title: "Register new employee",
+    description: "Create employee profile & assign login email and password",
+    to: "/hr/register",
+    icon: UserPlus,
   },
   {
     title: "Attendance reports",
-    description: "Review attendance summaries",
+    description: "Review daily, monthly & punctuality reports",
     to: "/hr/reports",
     icon: FileBarChart,
   },
   {
-    title: "Access & permissions",
-    description: "Review roles and access settings",
-    to: "/hr/access",
-    icon: ShieldCheck,
+    title: "Employee profile view",
+    description: "Browse employees & inspect individual profile and attendance metrics",
+    to: "/hr/employees",
+    icon: Users,
   },
 ];
 
@@ -366,8 +361,36 @@ export default function HRDashboard() {
 
         .hr-action-grid {
           display: grid;
-          grid-template-columns: repeat(4, minmax(0, 1fr));
+          grid-template-columns: repeat(3, minmax(0, 1fr));
           gap: 12px;
+        }
+
+        .hr-register-cta {
+          display: inline-flex;
+          align-items: center;
+          gap: 8px;
+          padding: 10px 18px;
+          border-radius: 10px;
+          background: linear-gradient(135deg, #12342d 0%, #059669 100%);
+          color: #ffffff;
+          font-size: 13px;
+          font-weight: 700;
+          text-decoration: none;
+          box-shadow: 0 6px 16px rgba(18, 52, 45, 0.16);
+          white-space: nowrap;
+        }
+
+        .hr-register-cta:hover {
+          opacity: 0.95;
+        }
+
+        .hr-clickable-row {
+          cursor: pointer;
+          transition: background-color 0.15s ease;
+        }
+
+        .hr-clickable-row:hover {
+          background-color: #f3f9f5;
         }
 
         .hr-action-card {
@@ -653,7 +676,13 @@ export default function HRDashboard() {
     <PageTitle
       eyebrow="HUMAN RESOURCES"
       title="HR dashboard"
-      subtitle="Monitor your workforce and manage daily HR activities."
+      subtitle="Monitor your workforce, register employees, and review daily attendance."
+      action={
+        <Link to="/hr/register" className="hr-register-cta">
+          <UserPlus size={16} />
+          Register Employee
+        </Link>
+      }
     />
 
     <div className="hr-dashboard-date">
@@ -705,7 +734,7 @@ export default function HRDashboard() {
       <article className="hr-content-panel hr-attendance-panel">
         <div className="hr-section-heading">
           <div><h2>Today&apos;s attendance</h2><p>Employees with attendance punches recorded today</p></div>
-          <Link to="/hr/monitoring" className="hr-text-link">View all <ArrowUpRight size={15} /></Link>
+          <Link to="/hr/reports" className="hr-text-link">View all <ArrowUpRight size={15} /></Link>
         </div>
 
         <div className="hr-attendance-bar" aria-label={`${metrics.rate}% present`}>
