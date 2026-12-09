@@ -473,7 +473,7 @@ class AttendancePunchServiceTest {
         verifyNoInteractions(employeeRepository, attendancePunchRepository, punchPhotoStorageService);
     }
 
-    @Test
+    @Test 
     void shouldRejectUnsupportedOrBlankStoredContentTypeBeforeReadingPhotoBytes() {
         Employee employee = sampleEmployee(EMPLOYEE_DB_ID, EMPLOYEE_BUSINESS_ID);
         Long punchId = 88L;

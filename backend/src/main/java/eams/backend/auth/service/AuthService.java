@@ -13,6 +13,8 @@ import eams.backend.employee.repository.EmployeeRepository;
 
 import io.jsonwebtoken.JwtException;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.security.authentication.AuthenticationManager;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -27,6 +29,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class AuthService {
 
+    private static final Logger log = LoggerFactory.getLogger(AuthService.class);
     private static final String INVALID_CREDENTIALS_MESSAGE = "Invalid email or password";
     private static final String BEARER_PREFIX = "Bearer ";
 
@@ -69,6 +72,9 @@ public class AuthService {
                             normalizedEmail, request.password())
             );
         } catch (AuthenticationException ex) {
+            String causeType = ex.getCause() != null ? ex.getCause().getClass().getSimpleName() : "none";
+            log.warn("Authentication failed during login (exception={}, cause={})",
+                    ex.getClass().getSimpleName(), causeType);
             throw new BadCredentialsException(INVALID_CREDENTIALS_MESSAGE);
         }
 
