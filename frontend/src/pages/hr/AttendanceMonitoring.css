@@ -1,4 +1,3 @@
-
 .attendance-monitoring-page {
   width: 100%;
   min-height: 100vh;
@@ -190,7 +189,8 @@
   color: #94a3b8;
 }
 
-.attendance-filter-row select {
+.attendance-filter-row select,
+.attendance-department-input {
   width: 100%;
   min-height: 43px;
   padding: 0 10px;
@@ -202,8 +202,54 @@
   font-size: 13px;
 }
 
-.attendance-filter-row select:focus {
+.attendance-filter-row select:focus,
+.attendance-department-input:focus {
   border-color: #647fe0;
+  outline: none;
+}
+
+.attendance-pagination {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  margin-top: 16px;
+  color: #64748b;
+  font-size: 13px;
+}
+
+.attendance-pagination-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.attendance-pagination button {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid #dbe2ea;
+  border-radius: 8px;
+  background: #fff;
+  color: #334155;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.attendance-pagination button:disabled {
+  opacity: .5;
+  cursor: not-allowed;
+}
+
+.attendance-department-input {
+  min-height: 43px;
+  padding: 0 10px;
+  border: 1px solid #dce3ec;
+  border-radius: 8px;
+  background: #fff;
+  color: #334155;
+  font-size: 13px;
 }
 
 .attendance-clear-button {
@@ -383,6 +429,11 @@
 
   .attendance-record-section {
     padding: 15px;
+  }
+
+  .attendance-pagination {
+    align-items: flex-start;
+    flex-direction: column;
   }
 
   .attendance-record-heading {
