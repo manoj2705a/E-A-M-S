@@ -4,7 +4,10 @@ import "../../styles/module.css";
 
 export const HR_NAV_LINKS = [
   { label: "Dashboard", to: "/hr/dashboard" },
-  { label: "Attendance Reports", to: "/hr/reports" },
+  { label: "Employees", to: "/hr/employees" },
+  { label: "Attendance monitoring", to: "/hr/monitoring" },
+  { label: "Attendance reports", to: "/hr/reports" },
+  { label: "Access & permissions", to: "/hr/access" },
 ];
 
 export default function HRWorkspaceShell({ role = "HR", children }) {

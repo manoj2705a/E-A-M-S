@@ -46,22 +46,28 @@ function getInitials(name, employeeId) {
 
 const quickActions = [
   {
-    title: "Register new employee",
-    description: "Create employee profile & assign login email and password",
-    to: "/hr/register",
-    icon: UserPlus,
+    title: "Manage employees",
+    description: "View employee records and details",
+    to: "/hr/employees",
+    icon: Users,
+  },
+  {
+    title: "Attendance monitoring",
+    description: "Review daily attendance and filters",
+    to: "/hr/monitoring",
+    icon: ClipboardList,
   },
   {
     title: "Attendance reports",
-    description: "Review daily, monthly & punctuality reports",
+    description: "Review attendance summaries",
     to: "/hr/reports",
     icon: FileBarChart,
   },
   {
-    title: "Employee profile view",
-    description: "Inspect individual profile & attendance metrics",
-    to: "/hr/employees/1",
-    icon: Users,
+    title: "Access & permissions",
+    description: "Review roles and access settings",
+    to: "/hr/access",
+    icon: ShieldCheck,
   },
 ];
 
@@ -98,19 +104,22 @@ export default function HRDashboard() {
     };
   }, [refreshTodayBoard]);
 
-  const { presentCount, absentCount, attendanceRate, summaryCards } = useMemo(() => {
+  const { presentCount, onLeaveCount, absentCount, attendanceRate, summaryCards } = useMemo(() => {
     const present = todayRows.filter(
       (r) => String(r.status).toUpperCase() === "PRESENT"
     ).length;
+    const onLeave = todayRows.filter(
+      (r) => String(r.status).toUpperCase() === "ON_LEAVE" || String(r.status).toUpperCase() === "ON LEAVE"
+    ).length;
     const absent = todayRows.filter(
-      (r) => String(r.status).toUpperCase() !== "PRESENT"
+      (r) => !["PRESENT", "ON_LEAVE", "ON LEAVE"].includes(String(r.status).toUpperCase())
     ).length;
     const totalEmployees = Math.max(knownEmployees.length, todayRows.length);
     const rate = totalEmployees > 0 ? Math.round((present / totalEmployees) * 1000) / 10 : 0;
-    const portalCheckedInCount = todayRows.filter((r) => r.source === "PORTAL" && r.checkIn).length;
 
     return {
       presentCount: present,
+      onLeaveCount: onLeave,
       absentCount: absent,
       attendanceRate: rate,
       summaryCards: [
@@ -129,9 +138,9 @@ export default function HRDashboard() {
           tone: "green",
         },
         {
-          label: "Live portal check-ins",
-          value: String(portalCheckedInCount).padStart(2, "0"),
-          note: "Verified via Employee Portal",
+          label: "On leave",
+          value: String(onLeave).padStart(2, "0"),
+          note: "Approved leave",
           icon: CalendarDays,
           tone: "amber",
         },
@@ -263,7 +272,7 @@ export default function HRDashboard() {
         }
         .hr-action-grid {
           display: grid;
-          grid-template-columns: repeat(3, minmax(0, 1fr));
+          grid-template-columns: repeat(4, minmax(0, 1fr));
           gap: 12px;
         }
         .hr-register-cta {
@@ -525,19 +534,13 @@ export default function HRDashboard() {
         <PageTitle
           eyebrow="HUMAN RESOURCES"
           title="HR dashboard"
-          subtitle="Monitor your workforce, register employees, and review daily attendance."
-          action={
-            <Link to="/hr/register" className="hr-register-cta">
-              <UserPlus size={16} />
-              Register Employee
-            </Link>
-          }
+          subtitle="Monitor your workforce and manage daily HR activities."
         />
 
         <div className="hr-dashboard-date">
           <CalendarDays size={16} />
           <span>{todayLabel()}</span>
-          <span className="hr-demo-label">Demo overview</span>
+          <span className="hr-demo-label">HR overview</span>
         </div>
 
         <section className="hr-stat-grid" aria-label="Employee summary">
@@ -592,6 +595,7 @@ export default function HRDashboard() {
             </div>
             <div className="hr-attendance-legend">
               <span><i className="present-dot" /> Present <b>{presentCount}</b></span>
+              <span><i className="leave-dot" /> On leave <b>{onLeaveCount}</b></span>
               <span><i className="absent-dot" /> Absent <b>{absentCount}</b></span>
             </div>
 
@@ -607,8 +611,10 @@ export default function HRDashboard() {
                 </thead>
                 <tbody>
                   {todayRows.map((item) => {
-                    const isPresent = String(item.status).toUpperCase() === "PRESENT";
-                    const displayStatus = isPresent ? "Present" : "Absent";
+                    const normalizedStatus = String(item.status).toUpperCase();
+                    const isPresent = normalizedStatus === "PRESENT";
+                    const isOnLeave = normalizedStatus === "ON_LEAVE" || normalizedStatus === "ON LEAVE";
+                    const displayStatus = isPresent ? "Present" : isOnLeave ? "On leave" : "Absent";
                     return (
                       <tr
                         key={`${item.employeeId}-${item.attendanceDate}`}
@@ -644,7 +650,7 @@ export default function HRDashboard() {
                         <td>
                           <span
                             className={`hr-attendance-status ${
-                              isPresent ? "present" : "absent"
+                              isPresent ? "present" : isOnLeave ? "on-leave" : "absent"
                             }`}
                           >
                             {displayStatus}
@@ -684,7 +690,7 @@ export default function HRDashboard() {
             <Link to="/hr/register" className="hr-reminder-link">Register new employee <ArrowUpRight size={15} /></Link>
           </aside>
         </section>
-        <p className="hr-dashboard-footnote">Dashboard figures and employee activity above are sample frontend data, not live company records.</p>
+        <p className="hr-dashboard-footnote">Dashboard figures are calculated from the attendance and employee records currently available in this workspace.</p>
       </div>
     </HRWorkspaceShell>
   );

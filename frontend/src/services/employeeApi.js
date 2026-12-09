@@ -1,5 +1,23 @@
-import api from './api';
+import api from "./api";
 
-export const employeeApi = {};
+const employeeApi = {
+  getEmployees: (params = {}) => api.get("/api/hr/employees", { params }),
+
+  getEmployee: (employeeId) =>
+    api.get(`/api/hr/employees/${encodeURIComponent(employeeId)}`),
+
+  getEmployeeAttendance: (employeeId, params = {}) =>
+    api.get(
+      `/api/hr/employees/${encodeURIComponent(employeeId)}/attendance`,
+      { params }
+    ),
+
+  updateEmployeeStatus: (employeeId, active) =>
+    api.patch(
+      `/api/employees/${encodeURIComponent(employeeId)}/status`,
+      { active }
+    ),
+};
 
 export default employeeApi;
+export { employeeApi };
