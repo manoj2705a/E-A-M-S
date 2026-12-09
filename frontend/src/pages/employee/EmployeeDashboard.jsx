@@ -1,7 +1,6 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Link } from "react-router-dom";
-import api from "../../services/api";
-import { upsertEmployeeAttendanceLedger } from "../../services/attendanceLedger";
+import { PUNCH_TYPE, extractApiErrorMessage } from "../../services/attendanceApi";
 import "../../styles/module.css";
 import {
   CheckInCameraModal,
@@ -10,9 +9,12 @@ import {
   formatClock,
   formatDurationMs,
   getTodayIsoDate,
+  loadEmployeeWorkspace,
   readStoredEmployee,
   readTodayAttendance,
   resolveExactLocation,
+  submitEmployeePunch,
+  syncEmployeeAttendanceFromServer,
   writeTodayAttendance,
 } from "./EmployeeAttendance";
 
@@ -55,16 +57,16 @@ function getAttendanceStatus(record) {
 
 const cardStyle = {
   background: "#ffffff",
-  border: "1px solid #e2e8f0",
+  border: "1px solid #e2ece6",
   borderRadius: "16px",
   padding: "22px",
-  boxShadow: "0 8px 24px rgba(6, 78, 59, 0.04)",
+  boxShadow: "0 4px 18px rgba(18, 52, 45, 0.04)",
 };
 
 function actionButtonStyle(disabled, variant = "primary") {
   const palette = {
     primary: {
-      bg: "linear-gradient(135deg, #065f46 0%, #059669 100%)",
+      bg: "linear-gradient(135deg, #12342d 0%, #059669 100%)",
       color: "#ffffff",
       border: "1px solid #047857",
     },
@@ -79,14 +81,14 @@ function actionButtonStyle(disabled, variant = "primary") {
       border: "1px solid #6ee7b7",
     },
     slateDark: {
-      bg: "#0f172a",
+      bg: "#12342d",
       color: "#ffffff",
-      border: "1px solid #0f172a",
+      border: "1px solid #12342d",
     },
     neutral: {
       bg: "#ffffff",
-      color: "#475569",
-      border: "1px solid #cbd5e1",
+      color: "#365749",
+      border: "1px solid #d5e2db",
     },
   };
 
@@ -98,9 +100,9 @@ function actionButtonStyle(disabled, variant = "primary") {
       borderRadius: "10px",
       fontSize: "0.9rem",
       fontWeight: 600,
-      border: "1px solid #e2e8f0",
-      background: "#f1f5f9",
-      color: "#94a3b8",
+      border: "1px solid #e2ece6",
+      background: "#f3f7f5",
+      color: "#8da297",
       cursor: "not-allowed",
       display: "inline-flex",
       alignItems: "center",
@@ -134,7 +136,7 @@ export default function EmployeeDashboard() {
     readTodayAttendance(readStoredEmployee())
   );
   const [now, setNow] = useState(() => new Date());
-  const [cameraModalOpen, setCameraModalOpen] = useState(false);
+  const [activePunchType, setActivePunchType] = useState(null);
   const [actionMessage, setActionMessage] = useState("");
   const [actionError, setActionError] = useState("");
   const [refreshingLocation, setRefreshingLocation] = useState(false);
@@ -162,31 +164,18 @@ export default function EmployeeDashboard() {
   }, [syncFromStorage]);
 
   useEffect(() => {
-    const token = localStorage.getItem("eams_access_token");
-    if (!token) return;
-
     let cancelled = false;
-    api
-      .get("/api/employees/profile", {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      .then(({ data }) => {
-        if (cancelled || !data?.employee) return;
-        const stored = readStoredEmployee();
-        const merged = {
-          ...stored,
-          ...data.employee,
-        };
-        localStorage.setItem("eams_user", JSON.stringify(merged));
-        setEmployee(merged);
-        const existingToday = readTodayAttendance(merged);
-        if (existingToday.checkInTime) {
-          upsertEmployeeAttendanceLedger(existingToday, merged);
-        }
-        setAttendance(existingToday);
-      })
-      .catch(() => {});
-
+    loadEmployeeWorkspace({
+      onEmployee: (merged) => {
+        if (!cancelled) setEmployee(merged);
+      },
+      onAttendanceSynced: ({ todayEntry }) => {
+        if (!cancelled) setAttendance(todayEntry);
+      },
+      onError: (msg) => {
+        if (!cancelled) setActionError(msg);
+      },
+    });
     return () => {
       cancelled = true;
     };
@@ -219,80 +208,32 @@ export default function EmployeeDashboard() {
     };
   }, [attendance, now]);
 
+  const openPunchModal = (punchType) => {
+    setActionError("");
+    setActionMessage("");
+    setActivePunchType(punchType);
+  };
+
   const handleOpenCheckIn = () => {
     if (attendance.checkInTime) {
       setActionError("You have already checked in today.");
       return;
     }
-    setActionError("");
-    setActionMessage("");
-    setCameraModalOpen(true);
-  };
-
-  const handleCheckInVerified = ({
-    cameraVerified,
-    personCount,
-    verifiedAt,
-    location,
-    locationError,
-  }) => {
-    const checkInIso = new Date().toISOString();
-    const updated = {
-      ...readTodayAttendance(employee),
-      date: getTodayIsoDate(),
-      checkInTime: checkInIso,
-      cameraVerified: Boolean(cameraVerified),
-      verifiedPeopleCount: personCount,
-      verifiedAt: verifiedAt || checkInIso,
-      checkInLocation: location || null,
-    };
-    writeTodayAttendance(updated, employee);
-    setAttendance(updated);
-    setCameraModalOpen(false);
-
-    if (location) {
-      setActionError("");
-      setActionMessage(
-        `Check-In recorded at ${formatClock(checkInIso)} via live camera (1 person) and exact GPS location.`
-      );
-    } else {
-      setActionMessage(
-        `Check-In recorded at ${formatClock(checkInIso)} via live camera (1 person).`
-      );
-      if (locationError) {
-        setActionError(locationError);
-      }
-    }
+    openPunchModal(PUNCH_TYPE.MORNING);
   };
 
   const handleLunchOut = () => {
     if (!attendance.checkInTime || attendance.lunchOutTime || attendance.checkOutTime) {
       return;
     }
-    const lunchOutIso = new Date().toISOString();
-    const updated = {
-      ...attendance,
-      lunchOutTime: lunchOutIso,
-    };
-    writeTodayAttendance(updated, employee);
-    setAttendance(updated);
-    setActionError("");
-    setActionMessage(`Lunch Out marked at ${formatClock(lunchOutIso)}.`);
+    openPunchModal(PUNCH_TYPE.LUNCH);
   };
 
   const handleLunchIn = () => {
     if (!attendance.lunchOutTime || attendance.lunchInTime || attendance.checkOutTime) {
       return;
     }
-    const lunchInIso = new Date().toISOString();
-    const updated = {
-      ...attendance,
-      lunchInTime: lunchInIso,
-    };
-    writeTodayAttendance(updated, employee);
-    setAttendance(updated);
-    setActionError("");
-    setActionMessage(`Lunch In marked at ${formatClock(lunchInIso)}. Back to work.`);
+    openPunchModal(PUNCH_TYPE.LUNCH_END);
   };
 
   const handleCheckOut = () => {
@@ -303,22 +244,41 @@ export default function EmployeeDashboard() {
     ) {
       return;
     }
-    const checkOutIso = new Date().toISOString();
-    const updated = {
-      ...attendance,
-      checkOutTime: checkOutIso,
-    };
-    writeTodayAttendance(updated, employee);
-    setAttendance(updated);
-    setActionError("");
-    setActionMessage(`Check-Out marked at ${formatClock(checkOutIso)}. Day completed.`);
+    openPunchModal(PUNCH_TYPE.EVENING);
   };
 
-  const handleResetToday = () => {
+  const handlePunchVerified = async (payload) => {
+    const result = await submitEmployeePunch({
+      employee,
+      ...payload,
+    });
+    setAttendance(result.attendance);
+    setActivePunchType(null);
+    setActionError(result.locationError || "");
+    setActionMessage(result.message);
+  };
+
+  const handleResetToday = async () => {
+    setActionError("");
+    const token = localStorage.getItem("eams_access_token");
+    if (token) {
+      try {
+        const synced = await syncEmployeeAttendanceFromServer(employee);
+        setAttendance(synced.todayEntry);
+        setActionMessage(
+          synced.todayEntry.checkInTime
+            ? "Synced today's attendance from server (submitted server punches cannot be deleted)."
+            : "No attendance punches recorded on server for today."
+        );
+      } catch (err) {
+        setActionError(extractApiErrorMessage(err));
+      }
+      return;
+    }
+
     const fresh = createEmptyAttendance(getTodayIsoDate());
     writeTodayAttendance(fresh, employee);
     setAttendance(fresh);
-    setActionError("");
     setActionMessage(
       "Today's attendance cleared. Click Check In to verify with live camera and exact GPS location."
     );
@@ -378,21 +338,23 @@ export default function EmployeeDashboard() {
           marginBottom: "24px",
         }}
       >
-        <div>
-          <div className="eams-eyebrow">Employee Attendance Workspace</div>
-          <h1 className="eams-page-title">Welcome, {employee.employeeName}</h1>
-          <p style={{ margin: "6px 0 0", color: "#475569", fontSize: "0.95rem" }}>
-            {now.toLocaleDateString([], {
-              weekday: "long",
-              year: "numeric",
-              month: "long",
-              day: "numeric",
-            })}{" "}
-            • Live Clock:{" "}
-            <strong style={{ color: "#065f46", fontVariantNumeric: "tabular-nums" }}>
-              {formatClock(now, true)}
-            </strong>
-          </p>
+        <div className="eams-page-title" style={{ marginBottom: 0 }}>
+          <div>
+            <p className="eams-eyebrow">Employee Attendance Workspace</p>
+            <h1>Welcome, {employee.employeeName}</h1>
+            <p style={{ margin: "6px 0 0", color: "#5b7167", fontSize: "0.95rem" }}>
+              {now.toLocaleDateString([], {
+                weekday: "long",
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+              })}{" "}
+              • Live Clock:{" "}
+              <strong style={{ color: "#065f46", fontVariantNumeric: "tabular-nums" }}>
+                {formatClock(now, true)}
+              </strong>
+            </p>
+          </div>
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
@@ -427,9 +389,9 @@ export default function EmployeeDashboard() {
               padding: "9px 15px",
               borderRadius: "10px",
               background: "#ffffff",
-              border: "1px solid #cbd5e1",
-              color: "#065f46",
-              fontWeight: 600,
+              border: "1px solid #d5e2db",
+              color: "#12342d",
+              fontWeight: 700,
               fontSize: "0.875rem",
               textDecoration: "none",
             }}
@@ -515,10 +477,10 @@ export default function EmployeeDashboard() {
                   .join("")}
               </div>
               <div>
-                <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#0f172a" }}>
+                <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#12342d" }}>
                   My Details
                 </h2>
-                <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
+                <p style={{ margin: "2px 0 0", fontSize: "0.85rem", color: "#5b7167" }}>
                   {employee.department}
                 </p>
               </div>
@@ -543,9 +505,9 @@ export default function EmployeeDashboard() {
                   padding: "5px 10px",
                   borderRadius: "8px",
                   background: "#ffffff",
-                  border: "1px solid #cbd5e1",
-                  color: "#065f46",
-                  fontWeight: 600,
+                  border: "1px solid #d5e2db",
+                  color: "#12342d",
+                  fontWeight: 700,
                   fontSize: "0.78rem",
                   textDecoration: "none",
                 }}
@@ -574,8 +536,8 @@ export default function EmployeeDashboard() {
                 style={{
                   padding: "11px 13px",
                   borderRadius: "10px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  background: "#f8fbf9",
+                  border: "1px solid #e2ece6",
                 }}
               >
                 <div
@@ -583,7 +545,7 @@ export default function EmployeeDashboard() {
                     fontSize: "0.73rem",
                     textTransform: "uppercase",
                     letterSpacing: "0.04em",
-                    color: "#64748b",
+                    color: "#5b7167",
                     fontWeight: 700,
                     marginBottom: "4px",
                   }}
@@ -593,7 +555,7 @@ export default function EmployeeDashboard() {
                 <div
                   style={{
                     fontSize: "0.9rem",
-                    color: "#0f172a",
+                    color: "#12342d",
                     fontWeight: 600,
                     wordBreak: "break-word",
                   }}
@@ -616,12 +578,12 @@ export default function EmployeeDashboard() {
             }}
           >
             <div>
-              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#0f172a" }}>
+              <h2 style={{ margin: 0, fontSize: "1.1rem", color: "#12342d" }}>
                 Attendance &amp; Login / Logout Times
               </h2>
-              <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#64748b" }}>
-                Click <strong>Check In</strong> to verify with live camera (1 person only) and
-                record your login location.
+              <p style={{ margin: "4px 0 0", fontSize: "0.85rem", color: "#5b7167" }}>
+                Click any punch button to verify with live camera (1 person only) and record your
+                GPS location to the server.
               </p>
             </div>
           </div>
@@ -692,11 +654,11 @@ export default function EmployeeDashboard() {
                 style={{
                   padding: "10px 12px",
                   borderRadius: "10px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  background: "#f8fbf9",
+                  border: "1px solid #e2ece6",
                 }}
               >
-                <div style={{ fontSize: "0.75rem", color: "#64748b", fontWeight: 600 }}>
+                <div style={{ fontSize: "0.75rem", color: "#5b7167", fontWeight: 600 }}>
                   {slot.label}
                 </div>
                 <div
@@ -704,7 +666,7 @@ export default function EmployeeDashboard() {
                     marginTop: "3px",
                     fontSize: "0.95rem",
                     fontWeight: 700,
-                    color: "#0f172a",
+                    color: "#12342d",
                     fontVariantNumeric: "tabular-nums",
                   }}
                 >
@@ -723,7 +685,7 @@ export default function EmployeeDashboard() {
               flexWrap: "wrap",
             }}
           >
-            <span style={{ fontSize: "0.8rem", color: "#64748b" }}>
+            <span style={{ fontSize: "0.8rem", color: "#5b7167" }}>
               Shift Standard: 09:00 AM – 06:00 PM
             </span>
             <button
@@ -753,10 +715,10 @@ export default function EmployeeDashboard() {
           }}
         >
           <div>
-            <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#0f172a" }}>
+            <h2 style={{ margin: 0, fontSize: "1.05rem", color: "#12342d" }}>
               Live Verification &amp; Exact Check-In Location
             </h2>
-            <p style={{ margin: "3px 0 0", fontSize: "0.82rem", color: "#64748b" }}>
+            <p style={{ margin: "3px 0 0", fontSize: "0.82rem", color: "#5b7167" }}>
               Live webcam 1-person check (no snapshots saved) with high-accuracy GPS coordinates
             </p>
           </div>
@@ -823,18 +785,18 @@ export default function EmployeeDashboard() {
                 style={{
                   padding: "10px 12px",
                   borderRadius: "10px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  background: "#f8fbf9",
+                  border: "1px solid #e2ece6",
                 }}
               >
-                <div style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                <div style={{ fontSize: "0.73rem", color: "#5b7167", fontWeight: 700 }}>
                   Latitude
                 </div>
                 <div
                   style={{
                     fontSize: "0.9rem",
                     fontWeight: 700,
-                    color: "#0f172a",
+                    color: "#12342d",
                     fontVariantNumeric: "tabular-nums",
                   }}
                 >
@@ -846,18 +808,18 @@ export default function EmployeeDashboard() {
                 style={{
                   padding: "10px 12px",
                   borderRadius: "10px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  background: "#f8fbf9",
+                  border: "1px solid #e2ece6",
                 }}
               >
-                <div style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                <div style={{ fontSize: "0.73rem", color: "#5b7167", fontWeight: 700 }}>
                   Longitude
                 </div>
                 <div
                   style={{
                     fontSize: "0.9rem",
                     fontWeight: 700,
-                    color: "#0f172a",
+                    color: "#12342d",
                     fontVariantNumeric: "tabular-nums",
                   }}
                 >
@@ -869,18 +831,18 @@ export default function EmployeeDashboard() {
                 style={{
                   padding: "10px 12px",
                   borderRadius: "10px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  background: "#f8fbf9",
+                  border: "1px solid #e2ece6",
                 }}
               >
-                <div style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                <div style={{ fontSize: "0.73rem", color: "#5b7167", fontWeight: 700 }}>
                   GPS Accuracy
                 </div>
                 <div
                   style={{
                     fontSize: "0.9rem",
                     fontWeight: 700,
-                    color: "#0f172a",
+                    color: "#12342d",
                   }}
                 >
                   {typeof location.accuracy === "number"
@@ -893,11 +855,11 @@ export default function EmployeeDashboard() {
                 style={{
                   padding: "10px 12px",
                   borderRadius: "10px",
-                  background: "#f8fafc",
-                  border: "1px solid #e2e8f0",
+                  background: "#f8fbf9",
+                  border: "1px solid #e2ece6",
                 }}
               >
-                <div style={{ fontSize: "0.73rem", color: "#64748b", fontWeight: 700 }}>
+                <div style={{ fontSize: "0.73rem", color: "#5b7167", fontWeight: 700 }}>
                   Live Cam Check
                 </div>
                 <div style={{ fontSize: "0.9rem", fontWeight: 700, color: "#065f46" }}>
@@ -918,7 +880,7 @@ export default function EmployeeDashboard() {
                 marginTop: "2px",
               }}
             >
-              <span style={{ fontSize: "0.8rem", color: "#64748b" }}>
+              <span style={{ fontSize: "0.8rem", color: "#5b7167" }}>
                 Location Captured: {formatClock(location.capturedAt)}
               </span>
               {mapsUrl && (
@@ -942,11 +904,11 @@ export default function EmployeeDashboard() {
           <div
             style={{
               borderRadius: "12px",
-              border: "1px dashed #cbd5e1",
-              background: "#f8fafc",
+              border: "1px dashed #cbd9d1",
+              background: "#f8fbf9",
               padding: "24px 18px",
               textAlign: "center",
-              color: "#64748b",
+              color: "#5b7167",
               fontSize: "0.9rem",
             }}
           >
@@ -958,9 +920,10 @@ export default function EmployeeDashboard() {
       </section>
 
       <CheckInCameraModal
-        isOpen={cameraModalOpen}
-        onClose={() => setCameraModalOpen(false)}
-        onVerified={handleCheckInVerified}
+        isOpen={Boolean(activePunchType)}
+        punchType={activePunchType || PUNCH_TYPE.MORNING}
+        onClose={() => setActivePunchType(null)}
+        onVerified={handlePunchVerified}
       />
     </EmployeeShell>
   );

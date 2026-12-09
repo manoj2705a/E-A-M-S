@@ -286,8 +286,8 @@ export default function HRDashboard() {
 
         .hr-stat-icon.blue,
         .hr-reminder-icon.blue {
-          background: #eff6ff;
-          color: #1d4ed8;
+          background: #e6f6f0;
+          color: #0f766e;
         }
 
         .hr-stat-icon.green,

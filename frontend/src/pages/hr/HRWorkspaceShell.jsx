@@ -1,20 +1,18 @@
 import { NavLink, useNavigate } from "react-router-dom";
-import { logout as clearAuthSession } from "../../services/authService";
+import { FileBarChart2, LayoutDashboard, LogOut } from "lucide-react";
+import { logout } from "../../services/authService";
 import "../../styles/module.css";
 
 export const HR_NAV_LINKS = [
-  { label: "Dashboard", to: "/hr/dashboard" },
-  { label: "Employees", to: "/hr/employees" },
-  { label: "Attendance monitoring", to: "/hr/monitoring" },
-  { label: "Attendance reports", to: "/hr/reports" },
-  { label: "Access & permissions", to: "/hr/access" },
+  { label: "Dashboard", to: "/hr/dashboard", icon: LayoutDashboard },
+  { label: "Attendance Reports", to: "/hr/reports", icon: FileBarChart2 },
 ];
 
 export default function HRWorkspaceShell({ role = "HR", children }) {
   const navigate = useNavigate();
 
-  const handleLogout = () => {
-    clearAuthSession();
+  const handleLogout = async () => {
+    await logout().catch(() => {});
     navigate("/hr/login");
   };
 
@@ -31,15 +29,19 @@ export default function HRWorkspaceShell({ role = "HR", children }) {
 
         <p className="eams-nav-label">HR WORKSPACE</p>
         <nav aria-label="HR Navigation">
-          {HR_NAV_LINKS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) => (isActive ? "active" : undefined)}
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {HR_NAV_LINKS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => (isActive ? "active" : undefined)}
+              >
+                <Icon size={16} />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
         </nav>
 
         <button
@@ -47,7 +49,8 @@ export default function HRWorkspaceShell({ role = "HR", children }) {
           className="eams-logout"
           onClick={handleLogout}
         >
-          Logout
+          <LogOut size={16} />
+          <span>Logout</span>
         </button>
       </aside>
 

@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   CalendarDays,
   CalendarRange,
@@ -12,13 +12,15 @@ import {
   UserX,
   XCircle,
 } from "lucide-react";
-import api from "../../services/api";
+import {
+  extractApiErrorMessage,
+  fetchAllHrAttendanceReports,
+  groupReportRowsByEmployeeAndDate,
+} from "../../services/attendanceApi";
+import { fetchAllHrEmployees } from "../../services/employeeApi";
 import {
   format12HourTime,
   getLocalIsoDate,
-  getMergedDailyAttendance,
-  getMergedMonthlyAttendance,
-  listKnownEmployees,
 } from "../../services/attendanceLedger";
 import HRWorkspaceShell from "./HRWorkspaceShell";
 
@@ -120,10 +122,137 @@ function getInitials(name, employeeId) {
     .join("");
 }
 
-function getAuthHeaders() {
-  const token =
-    localStorage.getItem("eams_access_token") || localStorage.getItem("eams_token");
-  return token ? { Authorization: `Bearer ${token}` } : {};
+function matchesEmployeeQuery(row, query) {
+  const q = String(query || "").trim().toLowerCase();
+  if (!q || q === "all") return true;
+  return (
+    String(row.employeeId || "").toLowerCase().includes(q) ||
+    String(row.employeeName || "").toLowerCase().includes(q) ||
+    String(row.department || "").toLowerCase().includes(q)
+  );
+}
+
+function resolveExactBackendEmployeeId(query, directory = []) {
+  const trimmed = String(query || "").trim();
+  if (!trimmed || trimmed.toLowerCase() === "all") return undefined;
+  const matched = directory.find(
+    (emp) => String(emp.employeeId || "").trim().toLowerCase() === trimmed.toLowerCase()
+  );
+  if (matched) return matched.employeeId;
+  if (/^[A-Za-z0-9_-]+$/.test(trimmed) && /\d/.test(trimmed)) {
+    return trimmed;
+  }
+  return undefined;
+}
+
+function buildDirectoryMap(directory = []) {
+  const map = new Map();
+  for (const emp of directory) {
+    if (!emp?.employeeId) continue;
+    map.set(String(emp.employeeId).trim().toLowerCase(), emp);
+  }
+  return map;
+}
+
+function reconcileDailyReportRows(groupedRows, directory = [], targetDate = "", query = "") {
+  const dirMap = buildDirectoryMap(directory);
+  const rowMap = new Map();
+
+  for (const row of groupedRows) {
+    const empKey = String(row.employeeId || "").trim().toLowerCase();
+    const meta = dirMap.get(empKey) || {};
+    const key = `${empKey}__${row.attendanceDate}`;
+    rowMap.set(key, {
+      ...row,
+      email: meta.email || "",
+      phoneNumber: meta.phoneNumber || "",
+    });
+  }
+
+  const todayIso = getLocalIsoDate();
+  if (targetDate && targetDate <= todayIso) {
+    for (const emp of directory) {
+      if (!emp?.employeeId || emp.enabled === false) continue;
+      const key = `${String(emp.employeeId).trim().toLowerCase()}__${targetDate}`;
+      if (!rowMap.has(key)) {
+        rowMap.set(key, {
+          employeeId: String(emp.employeeId),
+          employeeName: emp.employeeName || `Employee ${emp.employeeId}`,
+          department: emp.department || "—",
+          email: emp.email || "",
+          phoneNumber: emp.phoneNumber || "",
+          attendanceDate: targetDate,
+          checkIn: null,
+          lunchOut: null,
+          lunchIn: null,
+          checkOut: null,
+          workingHours: 0,
+          status: "ABSENT",
+          source: "DB",
+        });
+      }
+    }
+  }
+
+  return Array.from(rowMap.values())
+    .filter((row) => matchesEmployeeQuery(row, query))
+    .sort((a, b) => {
+      const dateCmp = String(b.attendanceDate || "").localeCompare(String(a.attendanceDate || ""));
+      if (dateCmp !== 0) return dateCmp;
+      const statusCmp =
+        (String(a.status).toUpperCase() === "PRESENT" ? 0 : 1) -
+        (String(b.status).toUpperCase() === "PRESENT" ? 0 : 1);
+      if (statusCmp !== 0) return statusCmp;
+      return String(a.employeeName || "").localeCompare(String(b.employeeName || ""));
+    });
+}
+
+function reconcileMonthlyReportRows(groupedRows, directory = [], year, month, query = "") {
+  const dirMap = buildDirectoryMap(directory);
+  const rowMap = new Map();
+
+  for (const row of groupedRows) {
+    const empKey = String(row.employeeId || "").trim().toLowerCase();
+    const meta = dirMap.get(empKey) || {};
+    const key = `${empKey}__${row.attendanceDate}`;
+    rowMap.set(key, {
+      ...row,
+      email: meta.email || "",
+      phoneNumber: meta.phoneNumber || "",
+    });
+  }
+
+  const todayIso = getLocalIsoDate();
+  const monthPrefix = `${year}-${String(month).padStart(2, "0")}`;
+  if (todayIso.startsWith(monthPrefix)) {
+    for (const emp of directory) {
+      if (!emp?.employeeId || emp.enabled === false) continue;
+      const key = `${String(emp.employeeId).trim().toLowerCase()}__${todayIso}`;
+      if (!rowMap.has(key)) {
+        rowMap.set(key, {
+          employeeId: String(emp.employeeId),
+          employeeName: emp.employeeName || `Employee ${emp.employeeId}`,
+          department: emp.department || "—",
+          email: emp.email || "",
+          phoneNumber: emp.phoneNumber || "",
+          attendanceDate: todayIso,
+          checkIn: null,
+          lunchOut: null,
+          lunchIn: null,
+          checkOut: null,
+          workingHours: 0,
+          status: "ABSENT",
+          source: "DB",
+        });
+      }
+    }
+  }
+
+  return Array.from(rowMap.values())
+    .filter((row) => matchesEmployeeQuery(row, query))
+    .sort((a, b) =>
+      String(b.attendanceDate || "").localeCompare(String(a.attendanceDate || ""))
+    );
 }
 
 function summarizeRecords(records, startMinutes = 540, endMinutes = 1080) {
@@ -221,6 +350,7 @@ export default function AttendanceReports() {
   const navigate = useNavigate();
   const initialDate = useMemo(() => getLocalIsoDate(), []);
   const initialNow = useMemo(() => new Date(), []);
+  const requestSeqRef = useRef(0);
 
   const [activeTab, setActiveTab] = useState("daily");
   const [officeStart, setOfficeStart] = useState(DEFAULT_OFFICE_START);
@@ -236,92 +366,205 @@ export default function AttendanceReports() {
   const [selectedYear, setSelectedYear] = useState(initialNow.getFullYear());
   const [selectedMonth, setSelectedMonth] = useState(initialNow.getMonth() + 1);
 
-  const [backendDailyRows, setBackendDailyRows] = useState([]);
-  const [backendMonthlyRows, setBackendMonthlyRows] = useState([]);
-  const [knownEmployees, setKnownEmployees] = useState(() => listKnownEmployees());
-
-  const [dailyRows, setDailyRows] = useState(() =>
-    getMergedDailyAttendance({ date: initialDate })
-  );
-  const [monthlySummary, setMonthlySummary] = useState(() => {
-    const initial = getMergedMonthlyAttendance({
-      employeeQuery: "ALL",
-      year: initialNow.getFullYear(),
-      month: initialNow.getMonth() + 1,
-    });
-    const stats = summarizeRecords(initial);
-    return {
-      employeeId: "ALL",
-      year: initialNow.getFullYear(),
-      month: initialNow.getMonth() + 1,
-      ...stats,
-      records: initial,
-    };
+  const [knownEmployees, setKnownEmployees] = useState([]);
+  const [dailyRows, setDailyRows] = useState([]);
+  const [monthlyRecords, setMonthlyRecords] = useState([]);
+  const [monthlyMeta, setMonthlyMeta] = useState({
+    employeeId: "ALL",
+    year: initialNow.getFullYear(),
+    month: initialNow.getMonth() + 1,
   });
 
-  const [dataSource, setDataSource] = useState(() =>
-    dailyRows.some((r) => r.source === "PORTAL") ? "PORTAL" : "SAMPLE"
-  );
+  const [dataSource, setDataSource] = useState("CONNECTING");
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState("");
 
-  const refreshMergedReports = useCallback(() => {
-    setKnownEmployees(listKnownEmployees());
+  const loadDirectoryIfPossible = useCallback(async () => {
+    try {
+      const serverEmployees = await fetchAllHrEmployees({ enabled: true });
+      setKnownEmployees(serverEmployees);
+      return serverEmployees;
+    } catch {
+      return [];
+    }
+  }, []);
 
-    const nextDaily = getMergedDailyAttendance({
-      backendRows: backendDailyRows,
-      date: searchDate,
-      query: dailyEmployeeId,
-    });
-    setDailyRows(nextDaily);
+  const fetchReportFromApi = useCallback(
+    async ({
+      mode,
+      dateValue = "",
+      queryValue = "",
+      yearValue = initialNow.getFullYear(),
+      monthValue = initialNow.getMonth() + 1,
+    }) => {
+      const requestId = ++requestSeqRef.current;
+      const trimmedQuery = String(queryValue || "").trim();
+      const yearNum = Number(yearValue);
+      const monthNum = Number(monthValue);
 
-    const nextMonthly = getMergedMonthlyAttendance({
-      backendRows: backendMonthlyRows,
-      employeeQuery: monthlyEmployeeId,
-      year: Number(selectedYear),
-      month: Number(selectedMonth),
-    });
-    const mStats = summarizeRecords(nextMonthly, startMinutes, endMinutes);
-    setMonthlySummary({
-      employeeId: monthlyEmployeeId.trim() || "ALL",
-      year: Number(selectedYear),
-      month: Number(selectedMonth),
-      ...mStats,
-      records: nextMonthly,
-    });
+      const clearActiveRows = () => {
+        if (mode === "daily") {
+          setDailyRows([]);
+        } else {
+          setMonthlyRecords([]);
+          setMonthlyMeta({
+            employeeId: trimmedQuery || "ALL",
+            year: yearNum,
+            month: monthNum,
+          });
+        }
+      };
 
-    const hasDb = backendDailyRows.length > 0 || backendMonthlyRows.length > 0;
-    const hasPortal =
-      nextDaily.some((r) => r.source === "PORTAL") ||
-      nextMonthly.some((r) => r.source === "PORTAL");
-    setDataSource(hasDb ? "LIVE" : hasPortal ? "PORTAL" : "SAMPLE");
+      const token = localStorage.getItem("eams_access_token");
+      if (!token) {
+        clearActiveRows();
+        setKnownEmployees([]);
+        setDataSource("AUTH_REQUIRED");
+        setNotice("HR sign-in required to load live attendance reports from the server.");
+        return;
+      }
+
+      setLoading(true);
+      setDataSource("LOADING");
+      setNotice("");
+
+      try {
+        const directory = await loadDirectoryIfPossible();
+        if (requestId !== requestSeqRef.current) return;
+
+        const exactEmpId = resolveExactBackendEmployeeId(trimmedQuery, directory);
+        const filters = {};
+
+        if (mode === "daily") {
+          if (dateValue) {
+            filters.fromDate = dateValue;
+            filters.toDate = dateValue;
+          }
+        } else {
+          const monthStart = `${yearNum}-${String(monthNum).padStart(2, "0")}-01`;
+          const lastDay = new Date(yearNum, monthNum, 0).getDate();
+          const monthEnd = `${yearNum}-${String(monthNum).padStart(2, "0")}-${String(lastDay).padStart(2, "0")}`;
+          filters.fromDate = monthStart;
+          filters.toDate = monthEnd;
+        }
+
+        if (exactEmpId) {
+          filters.employeeId = exactEmpId;
+        }
+
+        const reportResp = await fetchAllHrAttendanceReports(filters);
+        if (requestId !== requestSeqRef.current) return;
+
+        const grouped = groupReportRowsByEmployeeAndDate(reportResp?.records || []);
+
+        if (mode === "daily") {
+          const reconciled = reconcileDailyReportRows(grouped, directory, dateValue, trimmedQuery);
+          setDailyRows(reconciled);
+          setDataSource("LIVE");
+          if (reconciled.length === 0) {
+            setNotice(
+              `No attendance records found in database${dateValue ? ` on ${dateValue}` : ""}${
+                trimmedQuery ? ` for "${trimmedQuery}"` : ""
+              }.`
+            );
+          }
+        } else {
+          const queryForMonth = trimmedQuery || "ALL";
+          const reconciled = reconcileMonthlyReportRows(
+            grouped,
+            directory,
+            yearNum,
+            monthNum,
+            queryForMonth
+          );
+          setMonthlyRecords(reconciled);
+          setMonthlyMeta({
+            employeeId: queryForMonth,
+            year: yearNum,
+            month: monthNum,
+          });
+          setDataSource("LIVE");
+          if (reconciled.length === 0) {
+            setNotice(
+              `No attendance records found in database for ${queryForMonth} in ${yearNum}-${String(
+                monthNum
+              ).padStart(2, "0")}.`
+            );
+          }
+        }
+      } catch (err) {
+        if (requestId !== requestSeqRef.current) return;
+        clearActiveRows();
+
+        const status = err?.response?.status;
+        if (status === 401 || status === 403) {
+          setDataSource("AUTH_REQUIRED");
+          setNotice("HR authorization required: sign in with an HR account to view reports.");
+        } else {
+          setDataSource("ERROR");
+          setNotice(extractApiErrorMessage(err, "Unable to load live attendance reports."));
+        }
+      } finally {
+        if (requestId === requestSeqRef.current) {
+          setLoading(false);
+        }
+      }
+    },
+    [initialNow, loadDirectoryIfPossible]
+  );
+
+  useEffect(() => {
+    if (activeTab === "daily") {
+      fetchReportFromApi({
+        mode: "daily",
+        dateValue: searchDate,
+        queryValue: dailyEmployeeId,
+      });
+    } else {
+      fetchReportFromApi({
+        mode: "monthly",
+        queryValue: monthlyEmployeeId,
+        yearValue: selectedYear,
+        monthValue: selectedMonth,
+      });
+    }
+    // Re-fetch automatically when switching tabs or changing report Month/Year
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeTab, selectedMonth, selectedYear]);
+
+  useEffect(() => {
+    const handleSync = () => {
+      if (activeTab === "daily") {
+        fetchReportFromApi({
+          mode: "daily",
+          dateValue: searchDate,
+          queryValue: dailyEmployeeId,
+        });
+      } else {
+        fetchReportFromApi({
+          mode: "monthly",
+          queryValue: monthlyEmployeeId,
+          yearValue: selectedYear,
+          monthValue: selectedMonth,
+        });
+      }
+    };
+
+    window.addEventListener("eams:attendance-updated", handleSync);
+    window.addEventListener("storage", handleSync);
+    return () => {
+      window.removeEventListener("eams:attendance-updated", handleSync);
+      window.removeEventListener("storage", handleSync);
+    };
   }, [
-    backendDailyRows,
-    backendMonthlyRows,
+    activeTab,
     searchDate,
     dailyEmployeeId,
     monthlyEmployeeId,
     selectedYear,
     selectedMonth,
-    startMinutes,
-    endMinutes,
+    fetchReportFromApi,
   ]);
-
-  useEffect(() => {
-    refreshMergedReports();
-  }, [refreshMergedReports]);
-
-  useEffect(() => {
-    const handleSync = () => refreshMergedReports();
-    window.addEventListener("eams:attendance-updated", handleSync);
-    window.addEventListener("storage", handleSync);
-    window.addEventListener("focus", handleSync);
-    return () => {
-      window.removeEventListener("eams:attendance-updated", handleSync);
-      window.removeEventListener("storage", handleSync);
-      window.removeEventListener("focus", handleSync);
-    };
-  }, [refreshMergedReports]);
 
   const visibleDailyRows = useMemo(() => {
     if (statusFilter === "ALL") return dailyRows;
@@ -334,121 +577,47 @@ export default function AttendanceReports() {
   );
 
   const visibleMonthlyRows = useMemo(() => {
-    const rows = monthlySummary.records || [];
-    if (statusFilter === "ALL") return rows;
-    return rows.filter((row) => String(row.status).toUpperCase() === statusFilter);
-  }, [monthlySummary.records, statusFilter]);
+    if (statusFilter === "ALL") return monthlyRecords;
+    return monthlyRecords.filter((row) => String(row.status).toUpperCase() === statusFilter);
+  }, [monthlyRecords, statusFilter]);
 
-  const monthlyPunctuality = useMemo(
-    () => summarizeRecords(visibleMonthlyRows, startMinutes, endMinutes),
-    [visibleMonthlyRows, startMinutes, endMinutes]
-  );
+  const monthlySummary = useMemo(() => {
+    const stats = summarizeRecords(visibleMonthlyRows, startMinutes, endMinutes);
+    return {
+      ...monthlyMeta,
+      ...stats,
+      records: visibleMonthlyRows,
+    };
+  }, [monthlyMeta, visibleMonthlyRows, startMinutes, endMinutes]);
 
   const handleDailySearch = async (event) => {
     if (event) event.preventDefault();
-    setLoading(true);
-    setNotice("");
-
-    const trimmedQuery = dailyEmployeeId.trim();
-    const numericId = /^\d+$/.test(trimmedQuery) ? Number(trimmedQuery) : null;
-
-    let fetchedDbRows = [];
-    try {
-      if (searchDate && (trimmedQuery === "" || numericId !== null)) {
-        const params = { date: searchDate };
-        if (numericId !== null) params.employeeId = numericId;
-
-        const { data } = await api.get("/api/attendance/search", {
-          params,
-          headers: getAuthHeaders(),
-        });
-        fetchedDbRows = Array.isArray(data) ? data : [];
-      }
-    } catch {
-      fetchedDbRows = [];
-    } finally {
-      setBackendDailyRows(fetchedDbRows);
-      const merged = getMergedDailyAttendance({
-        backendRows: fetchedDbRows,
-        date: searchDate,
-        query: trimmedQuery,
-      });
-      setDailyRows(merged);
-      setLoading(false);
-
-      if (merged.length === 0) {
-        setNotice(
-          `No attendance records matched${searchDate ? ` on ${searchDate}` : ""}${
-            trimmedQuery ? ` for "${trimmedQuery}"` : ""
-          }.`
-        );
-      }
-    }
+    await fetchReportFromApi({
+      mode: "daily",
+      dateValue: searchDate,
+      queryValue: dailyEmployeeId,
+    });
   };
 
-  const handleResetDaily = () => {
+  const handleResetDaily = async () => {
     setSearchDate("");
     setDailyEmployeeId("");
     setStatusFilter("ALL");
-    setBackendDailyRows([]);
-    const mergedAll = getMergedDailyAttendance({});
-    setDailyRows(mergedAll);
-    setNotice("Showing attendance across all recorded dates and employees.");
+    await fetchReportFromApi({ mode: "daily", dateValue: "", queryValue: "" });
   };
 
   const handleMonthlySearch = async (event) => {
     if (event) event.preventDefault();
-    setLoading(true);
-    setNotice("");
-
-    const trimmedQuery = monthlyEmployeeId.trim() || "ALL";
-    const numericId = /^\d+$/.test(trimmedQuery) ? Number(trimmedQuery) : null;
-
-    let fetchedMonthly = [];
-    try {
-      if (numericId !== null) {
-        const { data } = await api.get("/api/attendance/monthly", {
-          params: {
-            employeeId: numericId,
-            year: Number(selectedYear),
-            month: Number(selectedMonth),
-          },
-          headers: getAuthHeaders(),
-        });
-        fetchedMonthly = Array.isArray(data?.records) ? data.records : [];
-      }
-    } catch {
-      fetchedMonthly = [];
-    } finally {
-      setBackendMonthlyRows(fetchedMonthly);
-      const merged = getMergedMonthlyAttendance({
-        backendRows: fetchedMonthly,
-        employeeQuery: trimmedQuery,
-        year: Number(selectedYear),
-        month: Number(selectedMonth),
-      });
-      const stats = summarizeRecords(merged, startMinutes, endMinutes);
-      setMonthlySummary({
-        employeeId: trimmedQuery,
-        year: Number(selectedYear),
-        month: Number(selectedMonth),
-        ...stats,
-        records: merged,
-      });
-      setLoading(false);
-
-      if (merged.length === 0) {
-        setNotice(
-          `No attendance entries found for ${trimmedQuery} in ${selectedYear}-${String(
-            selectedMonth
-          ).padStart(2, "0")}.`
-        );
-      }
-    }
+    await fetchReportFromApi({
+      mode: "monthly",
+      queryValue: monthlyEmployeeId,
+      yearValue: selectedYear,
+      monthValue: selectedMonth,
+    });
   };
 
   const activeStats = activeTab === "daily" ? dailySummary : monthlySummary;
-  const activePunctuality = activeTab === "daily" ? dailySummary : monthlyPunctuality;
+  const activePunctuality = activeStats;
   const totalTrackedDays = (activeStats.presentDays || 0) + (activeStats.absentDays || 0);
   const attendanceRate =
     totalTrackedDays > 0
@@ -558,8 +727,8 @@ export default function AttendanceReports() {
           color: #205b46;
         }
         .hr-rep-stat-icon.blue {
-          background: #eff6ff;
-          color: #1d4ed8;
+          background: #e6f6f0;
+          color: #0f766e;
         }
         .hr-rep-stat-body {
           min-width: 0;
@@ -959,12 +1128,20 @@ export default function AttendanceReports() {
           </div>
 
           <div className="hr-rep-head-controls">
-            <span className={`hr-rep-source-badge ${dataSource === "SAMPLE" ? "sample" : ""}`}>
+            <span
+              className={`hr-rep-source-badge ${
+                dataSource === "AUTH_REQUIRED" || dataSource === "ERROR" ? "sample" : ""
+              }`}
+            >
               {dataSource === "LIVE"
-                ? "Live Database + Sync"
-                : dataSource === "PORTAL"
-                  ? "Live Employee Sync"
-                  : "Sample Preview"}
+                ? "Live Backend DB"
+                : dataSource === "LOADING"
+                  ? "Syncing API..."
+                  : dataSource === "AUTH_REQUIRED"
+                    ? "HR Sign-In Required"
+                    : dataSource === "ERROR"
+                      ? "API Unavailable"
+                      : "Connecting..."}
             </span>
             <div className="hr-rep-tabs" role="tablist" aria-label="Report view mode">
               <button
@@ -1237,7 +1414,24 @@ export default function AttendanceReports() {
             </div>
           </div>
 
-          {notice && <div className="hr-rep-notice">{notice}</div>}
+          {notice && (
+            <div className="hr-rep-notice" style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap" }}>
+              <span>{notice}</span>
+              {dataSource === "AUTH_REQUIRED" && (
+                <Link
+                  to="/hr/login"
+                  style={{
+                    fontWeight: 700,
+                    color: "#065f46",
+                    textDecoration: "underline",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  Go to HR Login →
+                </Link>
+              )}
+            </div>
+          )}
 
           <div className="hr-rep-progress-wrap">
             <div className="hr-rep-progress-bar" aria-label={`Attendance rate ${attendanceRate}%`}>

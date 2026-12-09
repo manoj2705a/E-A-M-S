@@ -6,61 +6,74 @@
 
 body {
   margin: 0;
-  font-family: system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  font-family: 'DM Sans', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  background: #f5f8f6;
+  color: #162e26;
 }
 
 
-/* EAMS shared HR workspace */
+/* EAMS shared workspace shell (HR & Employee) */
 .eams-shell {
   min-height: 100vh;
   display: flex;
-  background: #f5f7fb;
-  color: #172033;
+  background: #f5f8f6;
+  color: #162e26;
 }
 
 .eams-sidebar {
-  width: 250px;
-  flex: 0 0 250px;
-  min-height: 100vh;
+  width: 248px;
+  flex: 0 0 248px;
+  position: sticky;
+  top: 0;
+  height: 100vh;
+  overflow-y: auto;
   display: flex;
   flex-direction: column;
-  padding: 26px 18px 20px;
-  background: #111c35;
-  color: #fff;
+  padding: 24px 16px 20px;
+  background: linear-gradient(180deg, #102e28 0%, #12342d 55%, #0d2721 100%);
+  color: #eaf2ee;
+  border-right: 1px solid rgba(185, 227, 198, 0.12);
 }
 
 .eams-brand {
   display: flex;
   align-items: center;
   gap: 11px;
-  padding: 0 9px 34px;
+  padding: 0 8px 30px;
+  font-family: 'Manrope', system-ui, sans-serif;
   font-size: 18px;
   font-weight: 800;
-  letter-spacing: .5px;
+  letter-spacing: .4px;
+  color: #ffffff;
 }
 
 .eams-brand>span {
-  width: 37px;
-  height: 37px;
+  width: 38px;
+  height: 38px;
   display: grid;
   place-items: center;
   border-radius: 11px;
-  background: #4779ed;
+  background: linear-gradient(135deg, #34d399 0%, #a7f3d0 100%);
+  color: #0e2c24;
   font-size: 21px;
+  font-weight: 800;
+  box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25);
 }
 
 .eams-brand small {
   display: block;
   margin-top: 3px;
-  color: #9eabc5;
+  color: #9bc0b1;
+  font-family: 'DM Sans', system-ui, sans-serif;
   font-size: 9px;
-  letter-spacing: 1.5px;
+  letter-spacing: 1.4px;
   font-weight: 600;
 }
 
 .eams-nav-label {
-  padding: 0 10px 12px;
-  color: #8795b2;
+  margin: 0;
+  padding: 0 10px 10px;
+  color: #7ea696;
   font-size: 10px;
   font-weight: 700;
   letter-spacing: 1.5px;
@@ -74,70 +87,94 @@ body {
 .eams-sidebar nav a {
   display: flex;
   align-items: center;
-  min-height: 43px;
+  gap: 10px;
+  min-height: 42px;
   padding: 0 12px;
-  border-radius: 9px;
-  color: #c3cce0;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  color: #c4ddd1;
   text-decoration: none;
   font-size: 13px;
-  font-weight: 550;
-  transition: background .15s ease, color .15s ease;
+  font-weight: 600;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
 }
 
-.eams-sidebar nav a:hover,
-.eams-sidebar nav a.active {
-  background: #26385d;
+.eams-sidebar nav a:hover {
+  background: rgba(185, 227, 198, 0.1);
   color: #fff;
+}
+
+.eams-sidebar nav a.active {
+  background: linear-gradient(135deg, #1d5744 0%, #246b53 100%);
+  color: #fff;
+  border-color: rgba(167, 243, 208, 0.24);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.14);
 }
 
 .eams-logout {
   margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 9px;
   min-height: 42px;
-  border: 1px solid #354563;
-  border-radius: 9px;
-  background: transparent;
-  color: #e3e9f5;
+  border: 1px solid rgba(185, 227, 198, 0.2);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  color: #d5eae0;
+  font-size: 13px;
+  font-weight: 600;
   cursor: pointer;
   text-align: left;
   padding: 0 13px;
+  transition: background .15s ease, color .15s ease, border-color .15s ease;
 }
 
 .eams-logout:hover {
-  background: #26385d;
+  background: rgba(185, 227, 198, 0.12);
+  border-color: rgba(185, 227, 198, 0.35);
+  color: #fff;
 }
 
 .eams-main {
   min-width: 0;
   flex: 1;
+  margin-left: 0;
 }
 
 .eams-topbar {
-  height: 70px;
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  height: 64px;
   display: flex;
   align-items: center;
-  justify-content: flex-end;
+  justify-content: space-between;
   gap: 12px;
-  padding: 0 38px;
-  border-bottom: 1px solid #e8ecf3;
-  background: #fff;
-  color: #526078;
+  padding: 0 36px;
+  border-bottom: 1px solid #e2ece6;
+  background: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(8px);
+  color: #466057;
   font-size: 13px;
+  font-weight: 600;
 }
 
 .eams-role-pill {
-  padding: 6px 11px;
-  border-radius: 20px;
-  background: #edf3ff;
-  color: #3565ce;
+  padding: 6px 12px;
+  border-radius: 999px;
+  background: #ecfdf5;
+  border: 1px solid #bbf7d0;
+  color: #065f46;
   font-size: 11px;
   font-weight: 700;
+  letter-spacing: 0.02em;
 }
 
 .eams-content {
   width: 100%;
-  max-width: 1500px;
+  max-width: 1460px;
   margin: 0 auto;
-  padding: 32px 38px 42px;
+  padding: 28px 36px 42px;
 }
 
 .eams-page-title {
@@ -149,23 +186,26 @@ body {
 }
 
 .eams-eyebrow {
-  margin-bottom: 8px;
-  color: #4775d7;
-  font-size: 10px;
+  margin: 0 0 8px;
+  color: #059669;
+  font-size: 10.5px;
   font-weight: 800;
-  letter-spacing: 1.6px;
+  letter-spacing: 1.5px;
+  text-transform: uppercase;
 }
 
 .eams-page-title h1 {
   margin: 0;
-  color: #172033;
-  font-size: clamp(25px, 3vw, 32px);
-  letter-spacing: -.8px;
+  font-family: 'Manrope', system-ui, sans-serif;
+  color: #12342d;
+  font-size: clamp(24px, 2.8vw, 30px);
+  font-weight: 800;
+  letter-spacing: -.7px;
 }
 
 .eams-page-title p {
-  margin: 8px 0 0;
-  color: #778197;
+  margin: 6px 0 0;
+  color: #5b7167;
   font-size: 13px;
 }
 
@@ -207,10 +247,10 @@ body {
   gap: 13px;
   min-width: 0;
   padding: 19px 17px;
-  border: 1px solid #e9edf4;
+  border: 1px solid #e2ece6;
   border-radius: 13px;
   background: #fff;
-  box-shadow: 0 3px 12px rgba(28, 45, 78, .035);
+  box-shadow: 0 3px 12px rgba(18, 52, 45, .035);
 }
 
 .hr-stat-icon,
@@ -229,8 +269,8 @@ body {
 
 .hr-stat-icon.blue,
 .hr-reminder-icon.blue {
-  background: #edf3ff;
-  color: #4775d7;
+  background: #edf5ef;
+  color: #205b46;
 }
 
 .hr-stat-icon.green,
@@ -257,20 +297,20 @@ body {
 }
 
 .hr-stat-copy>span {
-  color: #778197;
+  color: #6b7f76;
   font-size: 11px;
   font-weight: 600;
 }
 
 .hr-stat-copy strong {
-  color: #172033;
+  color: #162e26;
   font-size: 27px;
   line-height: 1.15;
   letter-spacing: -.8px;
 }
 
 .hr-stat-copy small {
-  color: #9aa3b3;
+  color: #82928a;
   font-size: 10px;
 }
 
@@ -278,7 +318,7 @@ body {
   position: absolute;
   top: 16px;
   right: 12px;
-  color: #aab2c0;
+  color: #93a49c;
 }
 
 .hr-dashboard-section {
@@ -295,14 +335,14 @@ body {
 
 .hr-section-heading h2 {
   margin: 0;
-  color: #202b40;
+  color: #183129;
   font-size: 15px;
   letter-spacing: -.2px;
 }
 
 .hr-section-heading p {
   margin: 5px 0 0;
-  color: #8a94a6;
+  color: #7b8e85;
   font-size: 11px;
 }
 
@@ -318,7 +358,7 @@ body {
   gap: 11px;
   min-width: 0;
   padding: 16px 13px;
-  border: 1px solid #e9edf4;
+  border: 1px solid #e2ece6;
   border-radius: 12px;
   background: #fff;
   color: inherit;
@@ -328,15 +368,15 @@ body {
 
 .hr-action-card:hover {
   transform: translateY(-2px);
-  border-color: #cbd8f3;
-  box-shadow: 0 7px 18px rgba(28, 45, 78, .07);
+  border-color: #9ecbb6;
+  box-shadow: 0 7px 18px rgba(18, 52, 45, .07);
 }
 
 .hr-action-icon {
   width: 39px;
   height: 39px;
-  background: #eff4ff;
-  color: #4775d7;
+  background: #edf5ef;
+  color: #205b46;
 }
 
 .hr-action-copy {
@@ -347,19 +387,19 @@ body {
 }
 
 .hr-action-copy strong {
-  color: #27334a;
+  color: #183129;
   font-size: 11px;
 }
 
 .hr-action-copy small {
-  color: #8a94a6;
+  color: #7b8e85;
   font-size: 10px;
   line-height: 1.4;
 }
 
 .hr-action-arrow {
   flex: 0 0 auto;
-  color: #9aa5b7;
+  color: #5b7b6d;
 }
 
 .hr-dashboard-lower {
@@ -372,10 +412,10 @@ body {
 .hr-content-panel {
   min-width: 0;
   padding: 20px;
-  border: 1px solid #e9edf4;
+  border: 1px solid #e2ece6;
   border-radius: 13px;
   background: #fff;
-  box-shadow: 0 3px 12px rgba(28, 45, 78, .035);
+  box-shadow: 0 3px 12px rgba(18, 52, 45, .035);
 }
 
 .hr-text-link,
@@ -383,7 +423,7 @@ body {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  color: #4775d7;
+  color: #205b46;
   text-decoration: none;
   font-size: 11px;
   font-weight: 700;
@@ -493,8 +533,8 @@ body {
   width: 27px;
   height: 27px;
   border-radius: 50%;
-  background: #edf2fc;
-  color: #5273b8;
+  background: #e2f1e6;
+  color: #205b46;
   font-size: 9px;
   font-weight: 800;
 }
@@ -599,15 +639,19 @@ body {
   }
 }
 
-@media (max-width: 560px) {
+@media (max-width: 650px) {
   .eams-shell {
     display: block;
   }
 
   .eams-sidebar {
+    position: static;
     width: 100%;
+    height: auto;
     min-height: auto;
     padding: 14px;
+    border-right: 0;
+    border-bottom: 1px solid rgba(185, 227, 198, 0.14);
   }
 
   .eams-brand {

@@ -1,8 +1,10 @@
 import api from "./api";
+import { extractApiErrorMessage } from "./attendanceApi";
 
 const TOKEN_KEY = "eams_access_token";
 const USER_KEY = "eams_user";
 const ROLE_KEY = "eams_role";
+const LEGACY_TODAY_KEY = "eams_employee_attendance_today";
 
 function normalizeRole(value) {
   return String(value || "").replace(/^ROLE_/, "").toUpperCase();
@@ -23,7 +25,9 @@ function saveSession(data) {
   localStorage.setItem(TOKEN_KEY, data.accessToken);
   localStorage.setItem(USER_KEY, JSON.stringify(normalizedEmployee));
   localStorage.setItem(ROLE_KEY, role);
+  localStorage.removeItem(LEGACY_TODAY_KEY);
   window.dispatchEvent(new Event("eams:auth-changed"));
+  window.dispatchEvent(new Event("eams:attendance-updated"));
   return { ...data, employee: normalizedEmployee };
 }
 
@@ -32,10 +36,15 @@ async function authenticate(email, password, expectedRole) {
     throw new Error("Enter your email and password.");
   }
 
-  const { data } = await api.post("/api/auth/login", {
-    email: email.trim(),
-    password,
-  });
+  let data;
+  try {
+    ({ data } = await api.post("/api/auth/login", {
+      email: email.trim(),
+      password,
+    }));
+  } catch (err) {
+    throw new Error(extractApiErrorMessage(err, "Login failed. Check your credentials."));
+  }
 
   const result = saveSession(data);
   if (result.employee.role !== expectedRole) {
@@ -58,7 +67,13 @@ export function loginHR(email, password) {
 }
 
 export async function registerEmployee(employeeData) {
-  const { data } = await api.post("/api/auth/register", employeeData);
+  let data;
+  try {
+    ({ data } = await api.post("/api/auth/register", employeeData));
+  } catch (err) {
+    throw new Error(extractApiErrorMessage(err, "Employee registration failed."));
+  }
+
   if (data?.success === false) {
     throw new Error(data?.message || "Employee registration failed.");
   }
@@ -69,16 +84,22 @@ export function clearAuthSession() {
   localStorage.removeItem(TOKEN_KEY);
   localStorage.removeItem(USER_KEY);
   localStorage.removeItem(ROLE_KEY);
+  localStorage.removeItem(LEGACY_TODAY_KEY);
   window.dispatchEvent(new Event("eams:auth-changed"));
+  window.dispatchEvent(new Event("eams:attendance-updated"));
 }
 
 export async function logout() {
-  try {
-    if (localStorage.getItem(TOKEN_KEY)) {
-      await api.post("/api/auth/logout");
+  const token = localStorage.getItem(TOKEN_KEY);
+  clearAuthSession();
+  if (token) {
+    try {
+      await api.post("/api/auth/logout", null, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+    } catch {
+      // Session is already cleared locally
     }
-  } finally {
-    clearAuthSession();
   }
 }
 

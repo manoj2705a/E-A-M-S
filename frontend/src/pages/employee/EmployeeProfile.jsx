@@ -14,10 +14,25 @@ import {
   Phone,
   ShieldCheck,
   Trash2,
+  UserCheck,
+  UserX,
 } from "lucide-react";
-import api from "../../services/api";
+import {
+  extractApiErrorMessage,
+  groupPunchesByDate,
+} from "../../services/attendanceApi";
+import {
+  fetchHrEmployeeAttendance,
+  fetchHrEmployeeById,
+  updateEmployeeActiveStatus,
+} from "../../services/employeeApi";
 import {
   EmployeeShell,
+  formatDurationMs,
+  getEmployeeStorageKey,
+  getTodayIsoDate,
+  loadEmployeeWorkspace,
+  readEmployeeAttendanceHistory,
   readStoredEmployee,
   readTodayAttendance,
 } from "./EmployeeAttendance";
@@ -116,31 +131,208 @@ const EDIT_FIELDS = [
   { name: "shiftTiming", label: "Shift Timing", type: "text", maxLength: 60, locked: true },
 ];
 
-const ATTENDANCE_DONUTS = [
-  {
-    title: "Working vs Non-Working Days",
-    defaultValue: "90.9%",
-    defaultCaption: "20/22 work days",
-    segments: [
-      { key: "worked", label: "Worked Days", value: 20, displayValue: "20 days", color: "#059669" },
-      { key: "leave", label: "Leaves Taken", value: 2, displayValue: "2 days", color: "#d97706" },
-      { key: "off", label: "Non-Working", value: 8, displayValue: "8 days", color: "#94a3b8" },
-    ],
-  },
-  {
-    title: "Avg. Working Hours (9h Shift)",
-    defaultValue: "8h 24m",
-    defaultCaption: "93.3% active",
-    segments: [
-      { key: "active", label: "Worked Hours", value: 8.4, displayValue: "8h 24m", color: "#059669" },
-      { key: "break", label: "Lunch Break", value: 0.5, displayValue: "0h 30m", color: "#94a3b8" },
-      { key: "shortfall", label: "Remaining", value: 0.1, displayValue: "0h 06m", color: "#d97706" },
-    ],
-  },
-];
-
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
 const ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+const SHIFT_TARGET_MS = 9 * 60 * 60 * 1000;
+
+function parseIsoDateLocal(isoDate) {
+  if (!isoDate) return null;
+  const parts = String(isoDate).split("-").map(Number);
+  if (parts.length !== 3 || parts.some((n) => !Number.isFinite(n))) return null;
+  return new Date(parts[0], parts[1] - 1, parts[2]);
+}
+
+function toIsoDateLocal(dt) {
+  const y = dt.getFullYear();
+  const m = String(dt.getMonth() + 1).padStart(2, "0");
+  const d = String(dt.getDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+function getProfilePrefsKey(employee) {
+  return `eams_profile_prefs_${getEmployeeStorageKey(employee)}`;
+}
+
+function readLocalProfilePrefs(employee) {
+  try {
+    const raw = localStorage.getItem(getProfilePrefsKey(employee));
+    const parsed = raw ? JSON.parse(raw) : null;
+    return parsed && typeof parsed === "object" ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalProfilePrefs(employee, prefs) {
+  try {
+    localStorage.setItem(
+      getProfilePrefsKey(employee),
+      JSON.stringify({
+        phoneNumber: prefs.phoneNumber || "",
+        bio: prefs.bio || "",
+        avatarUrl: prefs.avatarUrl || "",
+      })
+    );
+  } catch {
+    // Ignore storage quota errors.
+  }
+}
+
+function computeAttendanceDonutCharts(dayRecords = [], range = {}) {
+  const todayIso = getTodayIsoDate();
+  const endDt = parseIsoDateLocal(range.toDate) || parseIsoDateLocal(todayIso) || new Date();
+  let windowStartDt = parseIsoDateLocal(range.fromDate);
+  if (!windowStartDt) {
+    windowStartDt = new Date(endDt.getTime());
+    windowStartDt.setDate(windowStartDt.getDate() - 29);
+  }
+
+  const presentDates = new Set();
+  let earliestPresentIso = null;
+  for (const row of dayRecords) {
+    if (
+      row?.date &&
+      (row.checkInTime || row.lunchOutTime || row.lunchInTime || row.checkOutTime)
+    ) {
+      presentDates.add(row.date);
+      if (!earliestPresentIso || row.date < earliestPresentIso) {
+        earliestPresentIso = row.date;
+      }
+    }
+  }
+
+  let workedDays = 0;
+  let absentWeekdays = 0;
+  let weekendDays = 0;
+
+  if (presentDates.size > 0) {
+    const earliestDt = parseIsoDateLocal(earliestPresentIso);
+    const startDt =
+      earliestDt && earliestDt > windowStartDt ? earliestDt : windowStartDt;
+
+    const cursor = new Date(startDt.getTime());
+    let guard = 0;
+    while (cursor <= endDt && guard < 366) {
+      const iso = toIsoDateLocal(cursor);
+      const dayOfWeek = cursor.getDay();
+      const isWeekend = dayOfWeek === 0 || dayOfWeek === 6;
+
+      if (presentDates.has(iso)) {
+        workedDays += 1;
+      } else if (isWeekend) {
+        weekendDays += 1;
+      } else {
+        absentWeekdays += 1;
+      }
+
+      cursor.setDate(cursor.getDate() + 1);
+      guard += 1;
+    }
+  }
+
+  const totalWorkdays = workedDays + absentWeekdays;
+  const attendancePct =
+    totalWorkdays > 0 ? Math.round((workedDays / totalWorkdays) * 1000) / 10 : 0;
+
+  let trackedDaysCount = 0;
+  let totalWorkedMs = 0;
+  let totalLunchMs = 0;
+  const nowMs = Date.now();
+
+  for (const row of dayRecords) {
+    if (!row?.checkInTime) continue;
+    const isToday = row.date === todayIso;
+    if (!row.checkOutTime && !isToday) continue;
+
+    const startMs = new Date(row.checkInTime).getTime();
+    const endMs = row.checkOutTime ? new Date(row.checkOutTime).getTime() : nowMs;
+    if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) continue;
+
+    let lunchMs = 0;
+    if (row.lunchOutTime) {
+      const lStart = new Date(row.lunchOutTime).getTime();
+      const lEnd = row.lunchInTime ? new Date(row.lunchInTime).getTime() : endMs;
+      if (Number.isFinite(lStart) && Number.isFinite(lEnd) && lEnd > lStart) {
+        lunchMs = lEnd - lStart;
+      }
+    }
+
+    const netMs = Math.max(0, endMs - startMs - lunchMs);
+    totalWorkedMs += netMs;
+    totalLunchMs += lunchMs;
+    trackedDaysCount += 1;
+  }
+
+  const avgWorkedMs = trackedDaysCount > 0 ? Math.round(totalWorkedMs / trackedDaysCount) : 0;
+  const avgLunchMs = trackedDaysCount > 0 ? Math.round(totalLunchMs / trackedDaysCount) : 0;
+  const remainingMs = Math.max(0, SHIFT_TARGET_MS - avgWorkedMs - avgLunchMs);
+  const activePct =
+    trackedDaysCount > 0
+      ? Math.min(100, Math.round((avgWorkedMs / SHIFT_TARGET_MS) * 1000) / 10)
+      : 0;
+
+  return [
+    {
+      title: "Attendance Breakdown (Since First Punch)",
+      defaultValue: `${attendancePct}%`,
+      defaultCaption:
+        totalWorkdays > 0
+          ? `${workedDays}/${totalWorkdays} work day${totalWorkdays === 1 ? "" : "s"}`
+          : "No punches logged yet",
+      segments: [
+        {
+          key: "worked",
+          label: "Worked Days",
+          value: workedDays,
+          displayValue: `${workedDays} day${workedDays === 1 ? "" : "s"}`,
+          color: "#059669",
+        },
+        {
+          key: "absent",
+          label: "Absent Days",
+          value: absentWeekdays,
+          displayValue: `${absentWeekdays} day${absentWeekdays === 1 ? "" : "s"}`,
+          color: "#d97706",
+        },
+        {
+          key: "off",
+          label: "Weekends / Off",
+          value: weekendDays,
+          displayValue: `${weekendDays} day${weekendDays === 1 ? "" : "s"}`,
+          color: "#94a3b8",
+        },
+      ],
+    },
+    {
+      title: "Avg. Working Hours (9h Shift)",
+      defaultValue: formatDurationMs(avgWorkedMs),
+      defaultCaption: trackedDaysCount > 0 ? `${activePct}% of 9h shift` : "No punches logged",
+      segments: [
+        {
+          key: "active",
+          label: "Worked Hours",
+          value: avgWorkedMs / 3600000,
+          displayValue: formatDurationMs(avgWorkedMs),
+          color: "#059669",
+        },
+        {
+          key: "break",
+          label: "Lunch Break",
+          value: avgLunchMs / 3600000,
+          displayValue: formatDurationMs(avgLunchMs),
+          color: "#94a3b8",
+        },
+        {
+          key: "shortfall",
+          label: "Remaining",
+          value: remainingMs / 3600000,
+          displayValue: formatDurationMs(remainingMs),
+          color: "#d97706",
+        },
+      ],
+    },
+  ];
+}
 
 function DoughnutMetric({ title, defaultValue, defaultCaption, segments }) {
   const [activeKey, setActiveKey] = useState(null);
@@ -148,16 +340,16 @@ function DoughnutMetric({ title, defaultValue, defaultCaption, segments }) {
   const strokeWidth = 11;
   const radius = (size - strokeWidth) / 2;
   const circumference = 2 * Math.PI * radius;
-  const total = segments.reduce((sum, item) => sum + item.value, 0) || 1;
-  const gapLength = segments.length > 1 ? 3 : 0;
+  const total = segments.reduce((sum, item) => sum + item.value, 0);
+  const gapLength = segments.filter((s) => s.value > 0).length > 1 ? 3 : 0;
 
   let cumulative = 0;
   const arcs = segments.map((seg) => {
-    const rawLength = (seg.value / total) * circumference;
-    const arcLength = Math.max(2, rawLength - gapLength);
+    const rawLength = total > 0 ? (seg.value / total) * circumference : 0;
+    const arcLength = seg.value > 0 ? Math.max(2, rawLength - gapLength) : 0;
     const dashOffset = -cumulative;
     cumulative += rawLength;
-    const pct = ((seg.value / total) * 100).toFixed(1);
+    const pct = total > 0 ? ((seg.value / total) * 100).toFixed(1) : "0.0";
     return { ...seg, arcLength, dashOffset, pct };
   });
 
@@ -202,32 +394,34 @@ function DoughnutMetric({ title, defaultValue, defaultCaption, segments }) {
               stroke="#e2ece6"
               strokeWidth={strokeWidth}
             />
-            {arcs.map((seg) => {
-              const isActive = activeKey === seg.key;
-              const isDimmed = activeKey !== null && !isActive;
-              return (
-                <circle
-                  key={seg.key}
-                  cx={size / 2}
-                  cy={size / 2}
-                  r={radius}
-                  fill="none"
-                  stroke={seg.color}
-                  strokeWidth={isActive ? strokeWidth + 2 : strokeWidth}
-                  strokeDasharray={`${seg.arcLength} ${circumference - seg.arcLength}`}
-                  strokeDashoffset={seg.dashOffset}
-                  strokeLinecap="butt"
-                  transform={`rotate(-90 ${size / 2} ${size / 2})`}
-                  style={{
-                    opacity: isDimmed ? 0.35 : 1,
-                    cursor: "pointer",
-                    transition: "opacity 0.15s ease, stroke-width 0.15s ease",
-                  }}
-                  onMouseEnter={() => setActiveKey(seg.key)}
-                  onMouseLeave={() => setActiveKey(null)}
-                />
-              );
-            })}
+            {arcs
+              .filter((seg) => seg.value > 0)
+              .map((seg) => {
+                const isActive = activeKey === seg.key;
+                const isDimmed = activeKey !== null && !isActive;
+                return (
+                  <circle
+                    key={seg.key}
+                    cx={size / 2}
+                    cy={size / 2}
+                    r={radius}
+                    fill="none"
+                    stroke={seg.color}
+                    strokeWidth={isActive ? strokeWidth + 2 : strokeWidth}
+                    strokeDasharray={`${seg.arcLength} ${circumference - seg.arcLength}`}
+                    strokeDashoffset={seg.dashOffset}
+                    strokeLinecap="butt"
+                    transform={`rotate(-90 ${size / 2} ${size / 2})`}
+                    style={{
+                      opacity: isDimmed ? 0.35 : 1,
+                      cursor: "pointer",
+                      transition: "opacity 0.15s ease, stroke-width 0.15s ease",
+                    }}
+                    onMouseEnter={() => setActiveKey(seg.key)}
+                    onMouseLeave={() => setActiveKey(null)}
+                  />
+                );
+              })}
           </svg>
           <div
             style={{
@@ -396,13 +590,16 @@ function resolveEmployeeProfile({ viewMode, routeEmployeeId, locationState }) {
   }
 
   const stored = readStoredEmployee();
+  const prefs = readLocalProfilePrefs(stored);
   return {
     ...stored,
+    phoneNumber:
+      prefs.phoneNumber || (stored.phoneNumber && stored.phoneNumber !== "—" ? stored.phoneNumber : "—"),
     workLocation: stored.workLocation || "Bengaluru HQ",
     shiftTiming: stored.shiftTiming || "09:00 AM – 06:00 PM",
     joinedDate: stored.joinedDate || "Active",
-    bio: stored.bio || "",
-    avatarUrl: stored.avatarUrl || "",
+    bio: prefs.bio || stored.bio || "",
+    avatarUrl: prefs.avatarUrl || stored.avatarUrl || "",
   };
 }
 
@@ -428,73 +625,249 @@ export default function EmployeeProfile({ viewMode = "employee" }) {
   const [isEditing, setIsEditing] = useState(false);
   const [errors, setErrors] = useState({});
   const [photoError, setPhotoError] = useState("");
+  const [loadError, setLoadError] = useState("");
+  const [loadingProfile, setLoadingProfile] = useState(false);
+  const [updatingStatus, setUpdatingStatus] = useState(false);
+  const [confirmingStatusAction, setConfirmingStatusAction] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
   const [isDraggingPhoto, setIsDraggingPhoto] = useState(false);
   const [todayAttendance, setTodayAttendance] = useState(() =>
     isHrView ? null : readTodayAttendance(initialProfile)
   );
+  const [attendanceRecords, setAttendanceRecords] = useState(() =>
+    isHrView ? [] : readEmployeeAttendanceHistory(initialProfile)
+  );
+  const [attendanceRange, setAttendanceRange] = useState({});
 
   useEffect(() => {
     setProfile(initialProfile);
     setDraft(initialProfile);
     setIsEditing(false);
     setErrors({});
+    setConfirmingStatusAction(false);
     setStatusMessage("");
-  }, [initialProfile]);
+    setLoadError("");
+    setAttendanceRange({});
+    setAttendanceRecords(isHrView ? [] : readEmployeeAttendanceHistory(initialProfile));
+  }, [initialProfile, isHrView]);
 
   useEffect(() => {
     if (isHrView) {
-      setTodayAttendance(null);
       return undefined;
     }
-    const syncAttendance = () => setTodayAttendance(readTodayAttendance(profile));
-    syncAttendance();
-    window.addEventListener("eams:attendance-updated", syncAttendance);
-    window.addEventListener("storage", syncAttendance);
+    const syncLocalAttendance = () => {
+      setTodayAttendance(readTodayAttendance(profile));
+      setAttendanceRecords(readEmployeeAttendanceHistory(profile));
+    };
+    syncLocalAttendance();
+    window.addEventListener("eams:attendance-updated", syncLocalAttendance);
+    window.addEventListener("storage", syncLocalAttendance);
     return () => {
-      window.removeEventListener("eams:attendance-updated", syncAttendance);
-      window.removeEventListener("storage", syncAttendance);
+      window.removeEventListener("eams:attendance-updated", syncLocalAttendance);
+      window.removeEventListener("storage", syncLocalAttendance);
     };
   }, [isHrView, profile]);
 
   useEffect(() => {
-    if (isHrView) return;
     const token = localStorage.getItem("eams_access_token");
-    if (!token) return;
+    if (!token) {
+      if (isHrView) {
+        setLoadError(
+          "HR sign-in required: Log in with an HR account at /hr/login to load live status and deactivate or reactivate accounts."
+        );
+      }
+      return undefined;
+    }
 
     let cancelled = false;
-    api
-      .get("/api/employees/profile", {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      .then(({ data }) => {
-        if (cancelled || !data?.employee) return;
+    setLoadingProfile(true);
+    setLoadError("");
+
+    if (isHrView) {
+      const targetId = routeEmployeeId ? decodeURIComponent(routeEmployeeId) : "";
+      if (!targetId) {
+        setLoadingProfile(false);
+        return undefined;
+      }
+
+      Promise.allSettled([
+        fetchHrEmployeeById(targetId),
+        fetchHrEmployeeAttendance(targetId),
+      ])
+        .then(([empResult, attResult]) => {
+          if (cancelled) return;
+
+          if (empResult.status === "fulfilled" && empResult.value) {
+            const serverEmp = empResult.value;
+            const merged = {
+              ...initialProfile,
+              ...serverEmp,
+              phoneNumber: serverEmp.phoneNumber || initialProfile.phoneNumber || "—",
+              department: serverEmp.department || initialProfile.department || "General",
+              designation: serverEmp.role === "HR" ? "HR Administrator" : initialProfile.designation,
+            };
+            setProfile(merged);
+            setDraft(merged);
+          } else if (empResult.status === "rejected") {
+            const status = empResult.reason?.response?.status;
+            if (status === 401 || status === 403) {
+              setLoadError(
+                "HR authorization required: sign in with an HR account at /hr/login to inspect live employee profiles."
+              );
+            } else {
+              setLoadError(extractApiErrorMessage(empResult.reason, "Unable to load employee details."));
+            }
+          }
+
+          if (attResult.status === "fulfilled" && attResult.value) {
+            const attPayload = attResult.value;
+            const grouped = groupPunchesByDate(attPayload.records || []);
+            setAttendanceRecords(grouped);
+            setAttendanceRange({
+              fromDate: attPayload.fromDate,
+              toDate: attPayload.toDate,
+            });
+            const todayIso = getTodayIsoDate();
+            setTodayAttendance(grouped.find((item) => item.date === todayIso) || null);
+          } else if (attResult.status === "rejected" && empResult.status === "fulfilled") {
+            setLoadError(
+              extractApiErrorMessage(attResult.reason, "Unable to load employee attendance history.")
+            );
+          }
+        })
+        .finally(() => {
+          if (!cancelled) setLoadingProfile(false);
+        });
+
+      return () => {
+        cancelled = true;
+      };
+    }
+
+    loadEmployeeWorkspace({
+      onEmployee: (serverEmp) => {
+        if (cancelled) return;
+        const prefs = readLocalProfilePrefs(serverEmp);
         const merged = {
           ...initialProfile,
-          ...data.employee,
+          ...serverEmp,
+          phoneNumber:
+            prefs.phoneNumber ||
+            serverEmp.phoneNumber ||
+            initialProfile.phoneNumber,
+          bio: prefs.bio || initialProfile.bio || "",
+          avatarUrl: prefs.avatarUrl || initialProfile.avatarUrl || "",
         };
         setProfile(merged);
         setDraft(merged);
         localStorage.setItem("eams_user", JSON.stringify(merged));
-      })
-      .catch(() => {
-        // Keep local stored profile when offline or sample session.
-      });
+      },
+      onAttendanceSynced: ({ todayEntry, historyRows }) => {
+        if (cancelled) return;
+        setTodayAttendance(todayEntry);
+        setAttendanceRecords(historyRows || []);
+      },
+      onError: (msg) => {
+        if (!cancelled) setLoadError(msg);
+      },
+    }).finally(() => {
+      if (!cancelled) setLoadingProfile(false);
+    });
 
     return () => {
       cancelled = true;
     };
-  }, [isHrView, initialProfile]);
+  }, [isHrView, routeEmployeeId, initialProfile]);
 
   const activeData = isEditing ? draft : profile;
+  const currentSessionUser = useMemo(() => readStoredEmployee(), []);
+  const isViewingOwnHrAccount =
+    isHrView &&
+    Boolean(currentSessionUser?.employeeId) &&
+    String(currentSessionUser.employeeId).toLowerCase() ===
+      String(profile.employeeId || "").toLowerCase();
+  const isAccountActive = profile.enabled !== false;
+
+  const handleToggleEmployeeStatus = async () => {
+    if (!isHrView || updatingStatus || isViewingOwnHrAccount) return;
+    const targetId = String(profile.employeeId || "").trim();
+    if (!targetId) return;
+
+    if (!localStorage.getItem("eams_access_token")) {
+      setConfirmingStatusAction(false);
+      setLoadError(
+        "HR sign-in required: Log in with an HR account at /hr/login to deactivate or reactivate employee accounts."
+      );
+      return;
+    }
+
+    const nextActive = !isAccountActive;
+    setUpdatingStatus(true);
+    setLoadError("");
+    setStatusMessage("");
+
+    try {
+      await updateEmployeeActiveStatus(targetId, nextActive);
+      let updatedEnabled = nextActive;
+      try {
+        const refreshed = await fetchHrEmployeeById(targetId);
+        if (refreshed && typeof refreshed.enabled === "boolean") {
+          updatedEnabled = refreshed.enabled;
+        }
+      } catch {
+        // Keep optimistic backend-confirmed state if read refresh fails
+      }
+
+      const nextProfile = { ...profile, enabled: updatedEnabled };
+      setProfile(nextProfile);
+      setDraft(nextProfile);
+      setConfirmingStatusAction(false);
+      window.dispatchEvent(new Event("eams:attendance-updated"));
+      setStatusMessage(
+        updatedEnabled
+          ? `${profile.employeeName} (${targetId}) has been reactivated and can now log in.`
+          : `${profile.employeeName} (${targetId}) has been deactivated. Login credentials and portal access are now blocked.`
+      );
+    } catch (err) {
+      const status = err?.response?.status;
+      if (status === 401) {
+        setLoadError(
+          "Session expired or unauthorized (401): Please log in with an HR account at /hr/login and try again."
+        );
+      } else if (status === 403) {
+        setLoadError(
+          "HR role required (403): Your current login does not have HR permission to change employee status."
+        );
+      } else {
+        setLoadError(
+          extractApiErrorMessage(
+            err,
+            `Unable to ${nextActive ? "reactivate" : "deactivate"} employee account.`
+          )
+        );
+      }
+      setConfirmingStatusAction(false);
+    } finally {
+      setUpdatingStatus(false);
+    }
+  };
   const shiftStatusMeta = useMemo(
     () => getShiftStatusMeta(todayAttendance),
     [todayAttendance]
+  );
+  const attendanceDonuts = useMemo(
+    () => computeAttendanceDonutCharts(attendanceRecords, attendanceRange),
+    [attendanceRecords, attendanceRange]
   );
 
   const persistProfileLocally = (nextProfile) => {
     if (isHrView) return;
     try {
+      writeLocalProfilePrefs(nextProfile, {
+        phoneNumber: nextProfile.phoneNumber,
+        bio: nextProfile.bio,
+        avatarUrl: nextProfile.avatarUrl,
+      });
       localStorage.setItem("eams_user", JSON.stringify(nextProfile));
       window.dispatchEvent(new Event("eams:attendance-updated"));
     } catch {
@@ -567,7 +940,9 @@ export default function EmployeeProfile({ viewMode = "employee" }) {
     setDraft(cleaned);
     setIsEditing(false);
     persistProfileLocally(cleaned);
-    setStatusMessage("Profile changes saved. Employee ID & login credentials remain locked.");
+    setStatusMessage(
+      "Profile preferences saved in this browser (backend read-only API does not persist phone/bio updates yet). Employee ID & login credentials remain locked."
+    );
   };
 
   const content = (
@@ -610,6 +985,20 @@ export default function EmployeeProfile({ viewMode = "employee" }) {
           background: linear-gradient(135deg, #12342d 0%, #059669 100%);
           border-color: #047857;
           color: #ffffff;
+        }
+        .prof-btn.danger {
+          background: #fff1f2;
+          border-color: #fecdd3;
+          color: #be123c;
+        }
+        .prof-btn.danger-solid {
+          background: #be123c;
+          border-color: #9f1239;
+          color: #ffffff;
+        }
+        .prof-btn:disabled {
+          opacity: 0.55;
+          cursor: not-allowed;
         }
         .prof-fields-grid {
           display: grid;
@@ -691,14 +1080,56 @@ export default function EmployeeProfile({ viewMode = "employee" }) {
 
         <div style={{ display: "flex", alignItems: "center", gap: 10, flexWrap: "wrap" }}>
           {isHrView ? (
-            <button
-              type="button"
-              className="prof-btn"
-              onClick={() => navigate(-1)}
-            >
-              <ArrowLeft size={15} />
-              Back
-            </button>
+            <>
+              <button
+                type="button"
+                className="prof-btn"
+                onClick={() => navigate(-1)}
+              >
+                <ArrowLeft size={15} />
+                Back
+              </button>
+              {!confirmingStatusAction ? (
+                <button
+                  type="button"
+                  className={`prof-btn ${isAccountActive ? "danger" : "primary"}`}
+                  disabled={updatingStatus || loadingProfile || isViewingOwnHrAccount}
+                  title={
+                    isViewingOwnHrAccount
+                      ? "You cannot deactivate your own active HR account."
+                      : undefined
+                  }
+                  onClick={() => setConfirmingStatusAction(true)}
+                >
+                  {isAccountActive ? <UserX size={15} /> : <UserCheck size={15} />}
+                  {isAccountActive ? "Deactivate Account" : "Reactivate Account"}
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    className={`prof-btn ${isAccountActive ? "danger-solid" : "primary"}`}
+                    disabled={updatingStatus}
+                    onClick={handleToggleEmployeeStatus}
+                  >
+                    {isAccountActive ? <UserX size={15} /> : <UserCheck size={15} />}
+                    {updatingStatus
+                      ? "Updating..."
+                      : isAccountActive
+                        ? "Confirm Deactivate"
+                        : "Confirm Reactivate"}
+                  </button>
+                  <button
+                    type="button"
+                    className="prof-btn"
+                    disabled={updatingStatus}
+                    onClick={() => setConfirmingStatusAction(false)}
+                  >
+                    Cancel
+                  </button>
+                </>
+              )}
+            </>
           ) : (
             !isEditing && (
               <button
@@ -735,9 +1166,15 @@ export default function EmployeeProfile({ viewMode = "employee" }) {
         </div>
       )}
 
-      {photoError && (
+      {(photoError || loadError) && (
         <div
+          role="alert"
           style={{
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "space-between",
+            gap: 12,
+            flexWrap: "wrap",
             padding: "12px 15px",
             borderRadius: 10,
             background: "#fef2f2",
@@ -747,7 +1184,46 @@ export default function EmployeeProfile({ viewMode = "employee" }) {
             fontWeight: 600,
           }}
         >
-          {photoError}
+          <span>{photoError || loadError}</span>
+          {!photoError &&
+            isHrView &&
+            /unauthorized|access denied|hr sign-in|hr authorization|hr role|session expired/i.test(
+              loadError || ""
+            ) && (
+              <button
+                type="button"
+                onClick={() => navigate("/hr/login")}
+                style={{
+                  padding: "6px 12px",
+                  borderRadius: 8,
+                  border: "1px solid #fca5a5",
+                  background: "#ffffff",
+                  color: "#991b1b",
+                  fontSize: 12,
+                  fontWeight: 700,
+                  cursor: "pointer",
+                  whiteSpace: "nowrap",
+                }}
+              >
+                Go to HR Login →
+              </button>
+            )}
+        </div>
+      )}
+
+      {loadingProfile && (
+        <div
+          style={{
+            padding: "10px 14px",
+            borderRadius: 10,
+            background: "#f5f9f6",
+            border: "1px solid #d7e5dd",
+            color: "#365749",
+            fontSize: 12,
+            fontWeight: 600,
+          }}
+        >
+          Syncing live profile &amp; attendance records...
         </div>
       )}
 
@@ -799,6 +1275,21 @@ export default function EmployeeProfile({ viewMode = "employee" }) {
                   >
                     {activeData.employeeId}
                   </span>
+                  {typeof activeData.enabled === "boolean" && (
+                    <span
+                      style={{
+                        padding: "3px 9px",
+                        borderRadius: 999,
+                        background: activeData.enabled ? "#eff6ff" : "#fff1f2",
+                        border: `1px solid ${activeData.enabled ? "#bfdbfe" : "#fecdd3"}`,
+                        color: activeData.enabled ? "#1d4ed8" : "#be123c",
+                        fontSize: 11,
+                        fontWeight: 700,
+                      }}
+                    >
+                      {activeData.enabled ? "Active" : "Disabled"}
+                    </span>
+                  )}
                 </div>
                 <p style={{ margin: "4px 0 0", fontSize: 13, color: "#5a6e65" }}>
                   {activeData.designation} • {activeData.department}
@@ -936,7 +1427,7 @@ export default function EmployeeProfile({ viewMode = "employee" }) {
             </div>
 
             <div style={{ display: "grid", gap: 12 }}>
-              {ATTENDANCE_DONUTS.map((chart) => (
+              {attendanceDonuts.map((chart) => (
                 <DoughnutMetric key={chart.title} {...chart} />
               ))}
             </div>

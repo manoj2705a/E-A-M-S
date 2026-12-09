@@ -27,22 +27,27 @@
 }
 
 .eams-sidebar {
-    position: fixed;
-    inset: 0 auto 0 0;
-    width: 235px;
-    background: #12342d;
+    width: 248px;
+    flex: 0 0 248px;
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    background: linear-gradient(180deg, #102e28 0%, #12342d 55%, #0d2721 100%);
     color: #eaf2ee;
-    padding: 24px 16px;
+    padding: 24px 16px 20px;
     display: flex;
-    flex-direction: column
+    flex-direction: column;
+    border-right: 1px solid rgba(185, 227, 198, 0.12)
 }
 
 .eams-brand {
     display: flex;
     align-items: center;
-    gap: 10px;
-    font: 800 16px Manrope;
-    letter-spacing: .5px
+    gap: 11px;
+    font: 800 18px Manrope, sans-serif;
+    letter-spacing: .4px;
+    color: #ffffff
 }
 
 .eams-brand>span {
@@ -51,82 +56,113 @@
     display: grid;
     place-items: center;
     border-radius: 11px;
-    background: #b9e3c6;
-    color: #173d32;
-    font-size: 23px
+    background: linear-gradient(135deg, #34d399 0%, #a7f3d0 100%);
+    color: #0e2c24;
+    font-size: 21px;
+    box-shadow: 0 4px 12px rgba(16, 185, 129, 0.25)
 }
 
 .eams-brand small {
     display: block;
-    font: 600 8px 'DM Sans';
-    letter-spacing: 1.3px;
-    color: #9db7ab;
+    font: 600 9px 'DM Sans', sans-serif;
+    letter-spacing: 1.4px;
+    color: #9bc0b1;
     margin-top: 3px
 }
 
 .eams-nav-label,
 .eams-eyebrow {
-    font-size: 10px;
+    font-size: 10.5px;
     letter-spacing: 1.5px;
-    font-weight: 700;
-    color: #759487
+    font-weight: 800;
+    color: #059669
 }
 
 .eams-nav-label {
-    margin: 38px 10px 12px
+    margin: 32px 10px 10px;
+    color: #7ea696;
+    font-size: 10px;
+    font-weight: 700
 }
 
 .eams-sidebar nav {
     display: grid;
-    gap: 5px
+    gap: 6px
 }
 
 .eams-sidebar nav a {
-    color: #bed0c7;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: #c4ddd1;
     text-decoration: none;
-    font-size: 12px;
-    padding: 12px;
-    border-radius: 7px
+    font-size: 13px;
+    font-weight: 600;
+    padding: 0 12px;
+    min-height: 42px;
+    border-radius: 10px;
+    border: 1px solid transparent
 }
 
-.eams-sidebar nav a.active,
 .eams-sidebar nav a:hover {
-    background: #285044;
+    background: rgba(185, 227, 198, 0.1);
     color: white
+}
+
+.eams-sidebar nav a.active {
+    background: linear-gradient(135deg, #1d5744 0%, #246b53 100%);
+    color: white;
+    border-color: rgba(167, 243, 208, 0.24)
 }
 
 .eams-logout {
     margin-top: auto;
+    display: flex;
+    align-items: center;
+    gap: 9px;
+    min-height: 42px;
     text-align: left;
-    padding: 12px;
-    border: 0;
-    background: transparent;
-    color: #c7d8d0;
+    padding: 0 13px;
+    border: 1px solid rgba(185, 227, 198, 0.2);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.03);
+    color: #d5eae0;
+    font-size: 13px;
+    font-weight: 600;
     cursor: pointer
 }
 
 .eams-main {
-    margin-left: 235px;
-    min-height: 100vh
+    min-width: 0;
+    flex: 1;
+    margin-left: 0
 }
 
 .eams-topbar {
-    height: 65px;
-    background: white;
-    border-bottom: 1px solid #e7eeea;
-    padding: 0 32px;
+    position: sticky;
+    top: 0;
+    z-index: 20;
+    height: 64px;
+    background: rgba(255, 255, 255, 0.92);
+    backdrop-filter: blur(8px);
+    border-bottom: 1px solid #e2ece6;
+    padding: 0 36px;
     display: flex;
     align-items: center;
     justify-content: space-between;
-    font-size: 12px
+    color: #466057;
+    font-size: 13px;
+    font-weight: 600
 }
 
 .eams-role-pill {
-    background: #edf5ef;
-    color: #397257;
-    border-radius: 20px;
-    padding: 6px 11px;
-    font-size: 10px
+    background: #ecfdf5;
+    color: #065f46;
+    border: 1px solid #bbf7d0;
+    border-radius: 999px;
+    padding: 6px 12px;
+    font-size: 11px;
+    font-weight: 700
 }
 
 .eams-content {
@@ -207,17 +243,18 @@
 
 .eams-button {
     border: 0;
-    border-radius: 7px;
-    background: #205b46;
+    border-radius: 9px;
+    background: linear-gradient(135deg, #12342d 0%, #059669 100%);
     color: white;
     padding: 11px 15px;
-    font-size: 12px;
+    font-size: 13px;
     font-weight: 700;
-    cursor: pointer
+    cursor: pointer;
+    box-shadow: 0 6px 16px rgba(18, 52, 45, 0.16)
 }
 
 .eams-button:hover {
-    background: #2a7056
+    background: linear-gradient(135deg, #0f2c26 0%, #047857 100%)
 }
 
 .eams-button:disabled {
@@ -524,7 +561,7 @@
 }
 
 .eams-auth-art {
-    background: #12372f;
+    background: linear-gradient(155deg, #102e28 0%, #12342d 55%, #164439 100%);
     color: white;
     padding: 8%;
     display: flex;
@@ -560,7 +597,7 @@
 }
 
 .hr-art {
-    background: #253a31
+    background: linear-gradient(155deg, #102e28 0%, #143b32 55%, #194d3f 100%)
 }
 
 .eams-auth-side {
@@ -576,7 +613,7 @@
 }
 
 .eams-auth-card .eams-eyebrow {
-    color: #418365;
+    color: #059669;
     margin: 0
 }
 
@@ -685,10 +722,18 @@
         min-height: 100vh
     }
 
+    .eams-shell {
+        display: block
+    }
+
     .eams-sidebar {
         position: static;
-        width: auto;
-        padding: 13px
+        width: 100%;
+        height: auto;
+        min-height: auto;
+        padding: 14px;
+        border-right: 0;
+        border-bottom: 1px solid rgba(185, 227, 198, 0.14)
     }
 
     .eams-sidebar nav {
@@ -698,13 +743,20 @@
     }
 
     .eams-sidebar nav a {
+        flex: 0 0 auto;
         white-space: nowrap;
-        padding: 9px
+        padding: 0 10px;
+        min-height: 36px;
+        font-size: 12px
     }
 
-    .eams-nav-label,
-    .eams-logout {
+    .eams-nav-label {
         display: none
+    }
+
+    .eams-logout {
+        margin-top: 7px;
+        min-height: 36px
     }
 
     .eams-main {

@@ -2,10 +2,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NavLink, useNavigate } from "react-router-dom";
 import { FaceDetector, FilesetResolver } from "@mediapipe/tasks-vision";
 import {
+  CalendarCheck2,
   Camera,
   CheckCircle2,
   Coffee,
   ExternalLink,
+  LayoutDashboard,
   LogIn,
   LogOut,
   MapPin,
@@ -13,20 +15,30 @@ import {
   RotateCcw,
   ShieldAlert,
   ShieldCheck,
+  UserCircle2,
   Users,
   Video,
   X,
   XCircle,
 } from "lucide-react";
 import api from "../../services/api";
+import {
+  PUNCH_META,
+  PUNCH_TYPE,
+  extractApiErrorMessage,
+  fetchEmployeePunchHistory,
+  formatPunchSuccessMessage,
+  groupPunchesByDate,
+  recordAttendancePunch,
+} from "../../services/attendanceApi";
 import { upsertEmployeeAttendanceLedger } from "../../services/attendanceLedger";
 import { logout as clearAuthSession } from "../../services/authService";
 import "../../styles/module.css";
 
 export const EMPLOYEE_NAV_LINKS = [
-  { label: "Dashboard", to: "/employee/dashboard" },
-  { label: "My Attendance", to: "/employee/attendance" },
-  { label: "My Profile", to: "/employee/profile" },
+  { label: "Dashboard", to: "/employee/dashboard", icon: LayoutDashboard },
+  { label: "My Attendance", to: "/employee/attendance", icon: CalendarCheck2 },
+  { label: "My Profile", to: "/employee/profile", icon: UserCircle2 },
 ];
 
 const LEGACY_ATTENDANCE_KEY = "eams_employee_attendance_today";
@@ -123,6 +135,7 @@ export function createEmptyAttendance(date = getTodayIsoDate()) {
     verifiedPeopleCount: 0,
     verifiedAt: null,
     checkInLocation: null,
+    serverPunches: null,
   };
 }
 
@@ -170,6 +183,7 @@ export function writeTodayAttendance(nextState, employee) {
     verifiedPeopleCount: Number(nextState.verifiedPeopleCount || 0),
     verifiedAt: nextState.verifiedAt || null,
     checkInLocation: nextState.checkInLocation || null,
+    serverPunches: nextState.serverPunches || null,
   };
 
   try {
@@ -190,6 +204,208 @@ export function writeTodayAttendance(nextState, employee) {
 
   upsertEmployeeAttendanceLedger(sanitized, emp);
   window.dispatchEvent(new Event("eams:attendance-updated"));
+}
+
+export function writeEmployeeAttendanceHistory(historyEntries, employee) {
+  const emp = employee || readStoredEmployee();
+  const today = getTodayIsoDate();
+  const sanitizedList = (Array.isArray(historyEntries) ? historyEntries : []).map((entry) => ({
+    date: entry.date,
+    checkInTime: entry.checkInTime || null,
+    lunchOutTime: entry.lunchOutTime || null,
+    lunchInTime: entry.lunchInTime || null,
+    checkOutTime: entry.checkOutTime || null,
+    cameraVerified: Boolean(entry.cameraVerified),
+    verifiedPeopleCount: Number(entry.verifiedPeopleCount || (entry.checkInTime ? 1 : 0)),
+    verifiedAt: entry.verifiedAt || entry.checkInTime || null,
+    checkInLocation: entry.checkInLocation || null,
+    serverPunches: entry.serverPunches || null,
+  }));
+
+  const todayEntry =
+    sanitizedList.find((item) => item.date === today) || createEmptyAttendance(today);
+
+  try {
+    localStorage.setItem(getTodayStorageKey(emp, today), JSON.stringify(todayEntry));
+    localStorage.setItem(
+      getHistoryStorageKey(emp),
+      JSON.stringify(sanitizedList.slice(0, 60))
+    );
+  } catch {
+    // Ignore storage quota errors
+  }
+
+  upsertEmployeeAttendanceLedger(todayEntry, emp);
+  window.dispatchEvent(new Event("eams:attendance-updated"));
+  return { todayEntry, historyRows: sanitizedList };
+}
+
+export async function syncEmployeeAttendanceFromServer(employee) {
+  const emp = employee || readStoredEmployee();
+  const token = localStorage.getItem("eams_access_token");
+  if (!token) {
+    return {
+      todayEntry: readTodayAttendance(emp),
+      historyRows: readEmployeeAttendanceHistory(emp),
+    };
+  }
+
+  const punches = await fetchEmployeePunchHistory();
+  const existingHistory = readEmployeeAttendanceHistory(emp);
+  const grouped = groupPunchesByDate(punches, existingHistory);
+  return writeEmployeeAttendanceHistory(grouped, emp);
+}
+
+export async function loadEmployeeWorkspace({ onEmployee, onAttendanceSynced, onError }) {
+  const token = localStorage.getItem("eams_access_token");
+  if (!token) return;
+
+  let activeEmp = readStoredEmployee();
+  try {
+    const { data } = await api.get("/api/employees/profile");
+    if (data?.employee) {
+      activeEmp = { ...activeEmp, ...data.employee };
+      localStorage.setItem("eams_user", JSON.stringify(activeEmp));
+      onEmployee?.(activeEmp);
+    }
+  } catch (err) {
+    if (err?.response?.status === 401) {
+      onError?.(extractApiErrorMessage(err));
+      return;
+    }
+  }
+
+  try {
+    const synced = await syncEmployeeAttendanceFromServer(activeEmp);
+    onAttendanceSynced?.(synced);
+  } catch (err) {
+    onError?.(extractApiErrorMessage(err, "Unable to sync attendance records from server."));
+  }
+}
+
+export async function submitEmployeePunch({
+  employee,
+  punchType = PUNCH_TYPE.MORNING,
+  cameraVerified,
+  personCount,
+  verifiedAt,
+  location,
+  locationError,
+  photoBlob,
+}) {
+  const emp = employee || readStoredEmployee();
+  const meta = PUNCH_META[punchType] || PUNCH_META[PUNCH_TYPE.MORNING];
+  const token = localStorage.getItem("eams_access_token");
+  const currentToday = readTodayAttendance(emp);
+
+  if (token) {
+    if (
+      !location ||
+      typeof location.latitude !== "number" ||
+      typeof location.longitude !== "number"
+    ) {
+      throw new Error(
+        locationError ||
+          "Exact GPS location is required by the server. Please allow location access and retry."
+      );
+    }
+
+    let response;
+    try {
+      response = await recordAttendancePunch({
+        punchType,
+        latitude: location.latitude,
+        longitude: location.longitude,
+        photoBlob,
+      });
+    } catch (err) {
+      if (err?.response?.status === 409) {
+        try {
+          await syncEmployeeAttendanceFromServer(emp);
+        } catch {
+          // Best-effort refresh on duplicate punch
+        }
+      }
+      throw new Error(extractApiErrorMessage(err));
+    }
+
+    const recordedIso = response?.punchedAt || new Date().toISOString();
+    const punchDate = response?.attendanceDate || getTodayIsoDate();
+    const baseState =
+      currentToday.date === punchDate ? currentToday : createEmptyAttendance(punchDate);
+
+    const nextState = {
+      ...baseState,
+      date: punchDate,
+      [meta.stateField]: recordedIso,
+      cameraVerified: Boolean(cameraVerified),
+      verifiedPeopleCount: Number(personCount || 1),
+      verifiedAt:
+        punchType === PUNCH_TYPE.MORNING
+          ? recordedIso
+          : baseState.verifiedAt || verifiedAt || recordedIso,
+      checkInLocation:
+        punchType === PUNCH_TYPE.MORNING || !baseState.checkInLocation
+          ? location
+          : baseState.checkInLocation,
+      serverPunches: {
+        ...(baseState.serverPunches || {}),
+        [punchType]: {
+          id: response?.id,
+          timingStatus: response?.timingStatus,
+          minutesEarlyOrLate: response?.minutesEarlyOrLate,
+          scheduledTime: response?.scheduledTime,
+        },
+      },
+    };
+
+    writeTodayAttendance(nextState, emp);
+    try {
+      const synced = await syncEmployeeAttendanceFromServer(emp);
+      return {
+        attendance: synced.todayEntry,
+        historyRows: synced.historyRows,
+        message: formatPunchSuccessMessage(
+          punchType,
+          response,
+          formatClock(recordedIso),
+          location
+        ),
+      };
+    } catch {
+      return {
+        attendance: nextState,
+        historyRows: readEmployeeAttendanceHistory(emp),
+        message: formatPunchSuccessMessage(
+          punchType,
+          response,
+          formatClock(recordedIso),
+          location
+        ),
+      };
+    }
+  }
+
+  const nowIso = new Date().toISOString();
+  const nextState = {
+    ...currentToday,
+    date: getTodayIsoDate(),
+    [meta.stateField]: nowIso,
+    cameraVerified: Boolean(cameraVerified),
+    verifiedPeopleCount: Number(personCount || 1),
+    verifiedAt:
+      punchType === PUNCH_TYPE.MORNING
+        ? verifiedAt || nowIso
+        : currentToday.verifiedAt || verifiedAt || nowIso,
+    checkInLocation: location || currentToday.checkInLocation || null,
+  };
+  writeTodayAttendance(nextState, emp);
+  return {
+    attendance: nextState,
+    historyRows: readEmployeeAttendanceHistory(emp),
+    locationError,
+    message: `${meta.title} marked locally at ${formatClock(nowIso)} (sign in with JWT to persist to server).`,
+  };
 }
 
 export function formatClock(isoOrDate, includeSeconds = false) {
@@ -290,7 +506,13 @@ function drawDetectionBoxes(canvas, width, height, detections) {
   });
 }
 
-export function CheckInCameraModal({ isOpen, onClose, onVerified }) {
+export function CheckInCameraModal({
+  isOpen,
+  onClose,
+  onVerified,
+  punchType = PUNCH_TYPE.MORNING,
+}) {
+  const meta = PUNCH_META[punchType] || PUNCH_META[PUNCH_TYPE.MORNING];
   const videoRef = useRef(null);
   const overlayRef = useRef(null);
   const analysisCanvasRef = useRef(null);
@@ -441,9 +663,18 @@ export function CheckInCameraModal({ isOpen, onClose, onVerified }) {
       if (finalCount !== 1) {
         setModalMessage(
           finalCount === 0
-            ? "Check-In blocked: No person detected in live camera."
-            : `Check-In blocked: ${finalCount} people detected. Only 1 person allowed.`
+            ? `${meta.title} blocked: No person detected in live camera.`
+            : `${meta.title} blocked: ${finalCount} people detected. Only 1 person allowed.`
         );
+        setSubmitting(false);
+        return;
+      }
+
+      const photoBlob = await new Promise((resolve) =>
+        frameCanvas.toBlob((blob) => resolve(blob), "image/jpeg", 0.9)
+      );
+      if (!photoBlob || photoBlob.size === 0) {
+        setModalMessage("Unable to capture live verification frame. Please retry.");
         setSubmitting(false);
         return;
       }
@@ -458,16 +689,31 @@ export function CheckInCameraModal({ isOpen, onClose, onVerified }) {
           "Unable to fetch GPS location. Allow browser location permission and retry.";
       }
 
-      stopCamera();
-      onVerified({
+      const hasToken = Boolean(localStorage.getItem("eams_access_token"));
+      if (hasToken && (!location || typeof location.latitude !== "number" || typeof location.longitude !== "number")) {
+        setModalMessage(
+          locationErr ||
+            "Exact GPS location is required by the backend to record attendance. Allow location access and retry."
+        );
+        setSubmitting(false);
+        return;
+      }
+
+      await onVerified({
+        punchType,
         cameraVerified: true,
         personCount: 1,
         verifiedAt: new Date().toISOString(),
         location,
         locationError: locationErr,
+        photoBlob,
       });
-    } catch {
-      setModalMessage("Live verification failed. Please ensure camera permission is active.");
+      stopCamera();
+    } catch (err) {
+      setModalMessage(
+        err?.message ||
+          "Live verification or server submission failed. Please retry."
+      );
     } finally {
       setSubmitting(false);
     }
@@ -488,7 +734,7 @@ export function CheckInCameraModal({ isOpen, onClose, onVerified }) {
     : !detectorReady
       ? "Starting live 1-person verification..."
       : personCount === 1
-        ? "Live Cam Verified: 1 person detected — ready to Check In"
+        ? `Live Cam Verified: 1 person detected — ready for ${meta.title}`
         : personCount > 1
           ? `${personCount} people detected! Only 1 person allowed`
           : "No person detected — position 1 face in live camera";
@@ -670,9 +916,9 @@ export function CheckInCameraModal({ isOpen, onClose, onVerified }) {
       <div className="emp-modal-card">
         <div className="emp-modal-head">
           <div>
-            <h3 id="checkin-modal-title">Live Camera Check-In Verification</h3>
+            <h3 id="checkin-modal-title">{meta.modalTitle}</h3>
             <p>
-              Live webcam verification only (no photo stored) • Strictly 1 person + exact GPS location
+              Live webcam verification (1 person) + exact GPS location saved to attendance API
             </p>
           </div>
           <button
@@ -744,7 +990,7 @@ export function CheckInCameraModal({ isOpen, onClose, onVerified }) {
               onClick={handleConfirmLiveCheckIn}
             >
               <LogIn size={14} />
-              {submitting ? "Verifying & Locating..." : "Verify Live & Check In"}
+              {submitting ? "Verifying & Saving..." : meta.buttonText}
             </button>
           </div>
         </div>
@@ -774,19 +1020,24 @@ export function EmployeeShell({ employee, subtitle, children }) {
 
         <p className="eams-nav-label">EMPLOYEE WORKSPACE</p>
         <nav aria-label="Employee Navigation">
-          {EMPLOYEE_NAV_LINKS.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) => (isActive ? "active" : undefined)}
-            >
-              {item.label}
-            </NavLink>
-          ))}
+          {EMPLOYEE_NAV_LINKS.map((item) => {
+            const Icon = item.icon;
+            return (
+              <NavLink
+                key={item.to}
+                to={item.to}
+                className={({ isActive }) => (isActive ? "active" : undefined)}
+              >
+                <Icon size={16} />
+                <span>{item.label}</span>
+              </NavLink>
+            );
+          })}
         </nav>
 
         <button type="button" className="eams-logout" onClick={handleLogout}>
-          Logout
+          <LogOut size={16} />
+          <span>Logout</span>
         </button>
       </aside>
 
@@ -808,7 +1059,7 @@ export default function EmployeeAttendance() {
   const [historyRows, setHistoryRows] = useState(() => readEmployeeAttendanceHistory());
   const [statusFilter, setStatusFilter] = useState("ALL");
 
-  const [checkInModalOpen, setCheckInModalOpen] = useState(false);
+  const [activePunchType, setActivePunchType] = useState(null);
   const [locationBusy, setLocationBusy] = useState(false);
   const [locationError, setLocationError] = useState("");
   const [feedback, setFeedback] = useState("");
@@ -835,30 +1086,20 @@ export default function EmployeeAttendance() {
   }, [syncEmployeeScopedState]);
 
   useEffect(() => {
-    const token = localStorage.getItem("eams_access_token");
-    if (!token) return;
     let cancelled = false;
-    api
-      .get("/api/employees/profile", {
-        headers: { Authorization: `Bearer ${token}` },
-      })
-      .then(({ data }) => {
-        if (cancelled || !data?.employee) return;
-        const stored = readStoredEmployee();
-        const merged = {
-          ...stored,
-          ...data.employee,
-        };
-        localStorage.setItem("eams_user", JSON.stringify(merged));
-        setEmployee(merged);
-        const existingToday = readTodayAttendance(merged);
-        if (existingToday.checkInTime) {
-          upsertEmployeeAttendanceLedger(existingToday, merged);
-        }
-        setAttendance(existingToday);
-        setHistoryRows(readEmployeeAttendanceHistory(merged));
-      })
-      .catch(() => {});
+    loadEmployeeWorkspace({
+      onEmployee: (merged) => {
+        if (!cancelled) setEmployee(merged);
+      },
+      onAttendanceSynced: ({ todayEntry, historyRows: nextHistory }) => {
+        if (cancelled) return;
+        setAttendance(todayEntry);
+        setHistoryRows(nextHistory);
+      },
+      onError: (msg) => {
+        if (!cancelled) setLocationError(msg);
+      },
+    });
     return () => {
       cancelled = true;
     };
@@ -873,50 +1114,26 @@ export default function EmployeeAttendance() {
     });
   };
 
-  const handleOpenCheckIn = () => {
-    if (attendance.checkInTime) return;
+  const handleOpenPunchModal = (punchType) => {
     setFeedback("");
     setLocationError("");
-    setCheckInModalOpen(true);
+    setActivePunchType(punchType);
   };
 
-  const handleCheckInVerified = ({
-    cameraVerified,
-    personCount,
-    verifiedAt,
-    location,
-    locationError: locErr,
-  }) => {
-    const nowIso = new Date().toISOString();
-    setCheckInModalOpen(false);
-    if (locErr) setLocationError(locErr);
-    updateAttendance({
-      checkInTime: nowIso,
-      cameraVerified: Boolean(cameraVerified),
-      verifiedPeopleCount: personCount,
-      verifiedAt: verifiedAt || nowIso,
-      checkInLocation: location || null,
-    });
-    setFeedback(
-      location
-        ? `Checked In at ${formatClock(nowIso)} via live camera (1 person) & exact GPS location.`
-        : `Checked In at ${formatClock(nowIso)} via live camera (1 person).`
-    );
+  const handleOpenCheckIn = () => {
+    if (attendance.checkInTime) return;
+    handleOpenPunchModal(PUNCH_TYPE.MORNING);
   };
 
   const handleLunchOut = () => {
     if (attendance.checkInTime && !attendance.lunchOutTime && !attendance.checkOutTime) {
-      const nowIso = new Date().toISOString();
-      updateAttendance({ lunchOutTime: nowIso });
-      setFeedback(`Lunch Out marked at ${formatClock(nowIso)}.`);
+      handleOpenPunchModal(PUNCH_TYPE.LUNCH);
     }
   };
 
   const handleLunchIn = () => {
     if (attendance.lunchOutTime && !attendance.lunchInTime && !attendance.checkOutTime) {
-      const nowIso = new Date().toISOString();
-      updateAttendance({ lunchInTime: nowIso });
-      setFeedback(`Lunch In marked at ${formatClock(nowIso)}.`);
+      handleOpenPunchModal(PUNCH_TYPE.LUNCH_END);
     }
   };
 
@@ -926,14 +1143,41 @@ export default function EmployeeAttendance() {
       !attendance.checkOutTime &&
       (!attendance.lunchOutTime || attendance.lunchInTime)
     ) {
-      const nowIso = new Date().toISOString();
-      updateAttendance({ checkOutTime: nowIso });
-      setFeedback(`Check-Out marked at ${formatClock(nowIso)}. Shift completed.`);
+      handleOpenPunchModal(PUNCH_TYPE.EVENING);
     }
   };
 
-  const handleResetToday = () => {
+  const handlePunchVerified = async (payload) => {
+    const result = await submitEmployeePunch({
+      employee,
+      ...payload,
+    });
+    setActivePunchType(null);
+    setAttendance(result.attendance);
+    setHistoryRows(result.historyRows);
+    setLocationError(result.locationError || "");
+    setFeedback(result.message);
+  };
+
+  const handleResetToday = async () => {
     setLocationError("");
+    const token = localStorage.getItem("eams_access_token");
+    if (token) {
+      try {
+        const synced = await syncEmployeeAttendanceFromServer(employee);
+        setAttendance(synced.todayEntry);
+        setHistoryRows(synced.historyRows);
+        setFeedback(
+          synced.todayEntry.checkInTime
+            ? "Synced today's attendance from server (submitted server punches cannot be deleted)."
+            : "No attendance punches recorded on server for today."
+        );
+      } catch (err) {
+        setLocationError(extractApiErrorMessage(err));
+      }
+      return;
+    }
+
     setFeedback("Today's record cleared. Next Check-In will launch live camera verification.");
     const resetState = createEmptyAttendance(getTodayIsoDate());
     writeTodayAttendance(resetState, employee);
@@ -1327,9 +1571,10 @@ export default function EmployeeAttendance() {
       `}</style>
 
       <CheckInCameraModal
-        isOpen={checkInModalOpen}
-        onClose={() => setCheckInModalOpen(false)}
-        onVerified={handleCheckInVerified}
+        isOpen={Boolean(activePunchType)}
+        punchType={activePunchType || PUNCH_TYPE.MORNING}
+        onClose={() => setActivePunchType(null)}
+        onVerified={handlePunchVerified}
       />
 
       <div className="emp-att">
@@ -1339,8 +1584,8 @@ export default function EmployeeAttendance() {
               <p className="eams-eyebrow">ATTENDANCE CONSOLE</p>
               <h1>My Attendance</h1>
               <p>
-                Every Check-In opens live camera verification (1 person only, no snapshots stored)
-                and captures your exact GPS location.
+                Every attendance punch verifies live camera (1 person only) and captures your
+                exact GPS location for server recording.
               </p>
             </div>
           </div>

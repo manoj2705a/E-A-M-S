@@ -9,7 +9,7 @@ export default function ProtectedRoute({ allowedRoles = [] }) {
   if (!authenticated) {
     return (
       <Navigate
-        to="/login"
+        to={location.pathname.startsWith("/hr") ? "/hr/login" : "/login"}
         replace
         state={{ from: location }}
       />
