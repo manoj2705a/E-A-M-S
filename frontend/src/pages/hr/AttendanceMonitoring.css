@@ -1,8 +1,8 @@
 .attendance-monitoring-page {
   width: 100%;
-  min-height: 100vh;
+  min-height: 100%;
   padding: 28px;
-  background: #f5f7fb;
+  background: #f7f9f7;
   color: #1e293b;
   box-sizing: border-box;
 }

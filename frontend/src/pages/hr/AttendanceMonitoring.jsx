@@ -18,8 +18,9 @@ import {
 
 import api from "../../services/api";
 import "./AttendanceMonitoring.css";
+import HRWorkspaceShell from "./HRWorkspaceShell";
 
-// Get employee name
+
 function getEmployeeName(record) {
   return (
     record.employeeName ||
@@ -30,7 +31,7 @@ function getEmployeeName(record) {
   );
 }
 
-// Get employee ID
+
 function getEmployeeId(record) {
   return (
     record.employeeId ||
@@ -40,7 +41,7 @@ function getEmployeeId(record) {
   );
 }
 
-// Get department
+
 function getDepartment(record) {
   return (
     record.department ||
@@ -49,16 +50,16 @@ function getDepartment(record) {
   );
 }
 
-// Backend timing status
+
 function getAttendanceStatus(record) {
   return record.timingStatus || "Unknown";
 }
 
-// Format punch time (Instant or LocalTime)
+
 function formatTime(value) {
   if (!value) return "—";
 
-  // LocalTime format: 09:00:00
+
   if (/^\d{2}:\d{2}(:\d{2})?$/.test(value)) {
     const [hours, minutes] = value.split(":");
 
@@ -72,7 +73,7 @@ function formatTime(value) {
     });
   }
 
-  // Instant format
+
   const date = new Date(value);
 
   if (Number.isNaN(date.getTime())) {
@@ -86,11 +87,10 @@ function formatTime(value) {
   });
 }
 
-// Format attendance date
 function formatDate(value) {
   if (!value) return "—";
 
-  // Avoid timezone shifts for LocalDate strings
+
   const dateString = String(value).slice(0, 10);
   const parts = dateString.split("-");
 
@@ -117,7 +117,7 @@ function formatDate(value) {
   return String(value);
 }
 
-// Get date for filtering
+
 function getDateValue(record) {
   return String(
     record.attendanceDate ||
@@ -136,7 +136,7 @@ function AttendanceMonitoring() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
 
-  // Fetch attendance records from backend
+
   const fetchAttendance = useCallback(async () => {
     try {
       setLoading(true);
@@ -164,7 +164,7 @@ function AttendanceMonitoring() {
 
       setError(
         err.response?.data?.message ||
-          "Unable to load attendance records. Please try again."
+        "Unable to load attendance records. Please try again."
       );
 
       setRecords([]);
@@ -173,12 +173,11 @@ function AttendanceMonitoring() {
     }
   }, [dateFilter]);
 
-  // Load records initially and whenever date changes
+
   useEffect(() => {
     fetchAttendance();
   }, [fetchAttendance]);
 
-  // Get department options
   const departments = useMemo(() => {
     const values = records
       .map((record) => getDepartment(record))
@@ -187,7 +186,7 @@ function AttendanceMonitoring() {
     return ["All", ...new Set(values)];
   }, [records]);
 
-  // Filter attendance records
+
   const filteredRecords = useMemo(() => {
     return records.filter((record) => {
       const name = getEmployeeName(record).toLowerCase();
@@ -231,7 +230,7 @@ function AttendanceMonitoring() {
     statusFilter,
   ]);
 
-  // Attendance statistics
+
   const totalPunches = filteredRecords.length;
 
   const uniqueEmployees = new Set(
@@ -250,306 +249,306 @@ function AttendanceMonitoring() {
     (record) => record.timingStatus === "LATE"
   ).length;
 
-  // Clear all filters
+
   const clearFilters = () => {
     setSearchTerm("");
     setDateFilter("");
     setDepartmentFilter("All");
     setStatusFilter("All");
   };
-
   return (
-    <main className="attendance-monitoring-page">
+    <HRWorkspaceShell role="HR">
+      <main className="attendance-monitoring-page">
 
-      {/* Page Header */}
-      <div className="attendance-monitoring-header">
-        <div>
-          <h1>Attendance Monitoring</h1>
-          <p>
-            Monitor and review employee attendance records
-          </p>
-        </div>
 
-        <button
-          type="button"
-          className="attendance-refresh-button"
-          onClick={fetchAttendance}
-          disabled={loading}
-        >
-          <RefreshCw size={17} />
-          Refresh
-        </button>
-      </div>
-
-      {/* Attendance Statistics */}
-      <section className="attendance-stat-grid">
-
-        <article className="attendance-stat-card">
-          <div className="attendance-stat-icon total">
-            <Users size={23} />
-          </div>
-
+        <div className="attendance-monitoring-header">
           <div>
-            <p>Total Punches</p>
-            <h2>{totalPunches}</h2>
-          </div>
-        </article>
-
-        <article className="attendance-stat-card">
-          <div className="attendance-stat-icon present">
-            <Users size={23} />
-          </div>
-
-          <div>
-            <p>Employees</p>
-            <h2>{uniqueEmployees}</h2>
-          </div>
-        </article>
-
-        <article className="attendance-stat-card">
-          <div className="attendance-stat-icon present">
-            <CheckCircle2 size={23} />
-          </div>
-
-          <div>
-            <p>Early</p>
-            <h2>{earlyCount}</h2>
-          </div>
-        </article>
-
-        <article className="attendance-stat-card">
-          <div className="attendance-stat-icon present">
-            <Clock size={23} />
-          </div>
-
-          <div>
-            <p>On Time</p>
-            <h2>{onTimeCount}</h2>
-          </div>
-        </article>
-
-        <article className="attendance-stat-card">
-          <div className="attendance-stat-icon late">
-            <Clock size={23} />
-          </div>
-
-          <div>
-            <p>Late</p>
-            <h2>{lateCount}</h2>
-          </div>
-        </article>
-
-      </section>
-
-      {/* Attendance Records */}
-      <section className="attendance-record-section">
-
-        <div className="attendance-record-heading">
-          <div>
-            <h2>Attendance Records</h2>
+            <h1>Attendance Monitoring</h1>
             <p>
-              Find attendance records using the filters below
+              Monitor and review employee attendance records
             </p>
           </div>
 
-          <span className="attendance-record-count">
-            {filteredRecords.length} records
-          </span>
-        </div>
-
-        {/* Filters */}
-        <div className="attendance-filter-row">
-
-          <div className="attendance-search-box">
-            <Search size={19} />
-
-            <input
-              type="text"
-              placeholder="Search employee name or ID"
-              value={searchTerm}
-              onChange={(event) =>
-                setSearchTerm(event.target.value)
-              }
-            />
-          </div>
-
-          <div className="attendance-date-box">
-            <CalendarDays size={18} />
-
-            <input
-              type="date"
-              aria-label="Filter by attendance date"
-              value={dateFilter}
-              onChange={(event) =>
-                setDateFilter(event.target.value)
-              }
-            />
-          </div>
-
-          <select
-            value={departmentFilter}
-            onChange={(event) =>
-              setDepartmentFilter(event.target.value)
-            }
-            aria-label="Filter by department"
-          >
-            {departments.map((department) => (
-              <option key={department} value={department}>
-                {department === "All"
-                  ? "All Departments"
-                  : department}
-              </option>
-            ))}
-          </select>
-
-          <select
-            value={statusFilter}
-            onChange={(event) =>
-              setStatusFilter(event.target.value)
-            }
-            aria-label="Filter by timing status"
-          >
-            <option value="All">All Timing Statuses</option>
-            <option value="EARLY">Early</option>
-            <option value="ON_TIME">On Time</option>
-            <option value="LATE">Late</option>
-          </select>
-
           <button
             type="button"
-            className="attendance-clear-button"
-            onClick={clearFilters}
+            className="attendance-refresh-button"
+            onClick={fetchAttendance}
+            disabled={loading}
           >
-            Clear
+            <RefreshCw size={17} />
+            Refresh
           </button>
-
         </div>
 
-        {/* Loading */}
-        {loading && (
-          <div className="attendance-message">
-            <RefreshCw
-              size={23}
-              className="attendance-loading-icon"
-            />
 
-            <p>Loading attendance records...</p>
+        <section className="attendance-stat-grid">
+
+          <article className="attendance-stat-card">
+            <div className="attendance-stat-icon total">
+              <Users size={23} />
+            </div>
+
+            <div>
+              <p>Total Punches</p>
+              <h2>{totalPunches}</h2>
+            </div>
+          </article>
+
+          <article className="attendance-stat-card">
+            <div className="attendance-stat-icon present">
+              <Users size={23} />
+            </div>
+
+            <div>
+              <p>Employees</p>
+              <h2>{uniqueEmployees}</h2>
+            </div>
+          </article>
+
+          <article className="attendance-stat-card">
+            <div className="attendance-stat-icon present">
+              <CheckCircle2 size={23} />
+            </div>
+
+            <div>
+              <p>Early</p>
+              <h2>{earlyCount}</h2>
+            </div>
+          </article>
+
+          <article className="attendance-stat-card">
+            <div className="attendance-stat-icon present">
+              <Clock size={23} />
+            </div>
+
+            <div>
+              <p>On Time</p>
+              <h2>{onTimeCount}</h2>
+            </div>
+          </article>
+
+          <article className="attendance-stat-card">
+            <div className="attendance-stat-icon late">
+              <Clock size={23} />
+            </div>
+
+            <div>
+              <p>Late</p>
+              <h2>{lateCount}</h2>
+            </div>
+          </article>
+
+        </section>
+
+        {/* Attendance Records */}
+        <section className="attendance-record-section">
+
+          <div className="attendance-record-heading">
+            <div>
+              <h2>Attendance Records</h2>
+              <p>
+                Find attendance records using the filters below
+              </p>
+            </div>
+
+            <span className="attendance-record-count">
+              {filteredRecords.length} records
+            </span>
           </div>
-        )}
 
-        {/* Error */}
-        {!loading && error && (
-          <div className="attendance-message attendance-error">
-            <AlertCircle size={24} />
 
-            <p>{error}</p>
+          <div className="attendance-filter-row">
+
+            <div className="attendance-search-box">
+              <Search size={19} />
+
+              <input
+                type="text"
+                placeholder="Search employee name or ID"
+                value={searchTerm}
+                onChange={(event) =>
+                  setSearchTerm(event.target.value)
+                }
+              />
+            </div>
+
+            <div className="attendance-date-box">
+              <CalendarDays size={18} />
+
+              <input
+                type="date"
+                aria-label="Filter by attendance date"
+                value={dateFilter}
+                onChange={(event) =>
+                  setDateFilter(event.target.value)
+                }
+              />
+            </div>
+
+            <select
+              value={departmentFilter}
+              onChange={(event) =>
+                setDepartmentFilter(event.target.value)
+              }
+              aria-label="Filter by department"
+            >
+              {departments.map((department) => (
+                <option key={department} value={department}>
+                  {department === "All"
+                    ? "All Departments"
+                    : department}
+                </option>
+              ))}
+            </select>
+
+            <select
+              value={statusFilter}
+              onChange={(event) =>
+                setStatusFilter(event.target.value)
+              }
+              aria-label="Filter by timing status"
+            >
+              <option value="All">All Timing Statuses</option>
+              <option value="EARLY">Early</option>
+              <option value="ON_TIME">On Time</option>
+              <option value="LATE">Late</option>
+            </select>
 
             <button
               type="button"
-              onClick={fetchAttendance}
+              className="attendance-clear-button"
+              onClick={clearFilters}
             >
-              Try Again
+              Clear
             </button>
+
           </div>
-        )}
 
-        {/* Empty State */}
-        {!loading &&
-          !error &&
-          filteredRecords.length === 0 && (
+
+          {loading && (
             <div className="attendance-message">
-              <CalendarDays size={27} />
+              <RefreshCw
+                size={23}
+                className="attendance-loading-icon"
+              />
 
-              <p>
-                {records.length === 0
-                  ? "No attendance records are available."
-                  : "No records match the selected filters."}
-              </p>
+              <p>Loading attendance records...</p>
             </div>
           )}
 
-        {/* Attendance Table */}
-        {!loading &&
-          !error &&
-          filteredRecords.length > 0 && (
-            <div className="attendance-table-wrapper">
 
-              <table className="attendance-table">
+          {!loading && error && (
+            <div className="attendance-message attendance-error">
+              <AlertCircle size={24} />
 
-                <thead>
-                  <tr>
-                    <th>Employee</th>
-                    <th>Employee ID</th>
-                    <th>Department</th>
-                    <th>Date</th>
-                    <th>Punch Type</th>
-                    <th>Punch Time</th>
-                    <th>Scheduled Time</th>
-                    <th>Timing Status</th>
-                    <th>Minutes Early/Late</th>
-                  </tr>
-                </thead>
+              <p>{error}</p>
 
-                <tbody>
-                  {filteredRecords.map((record, index) => {
-                    const status =
-                      getAttendanceStatus(record);
+              <button
+                type="button"
+                onClick={fetchAttendance}
+              >
+                Try Again
+              </button>
+            </div>
+          )}
 
-                    return (
-                      <tr
-                        key={`${record.employeeId}-${record.punchedAt}-${index}`}
-                      >
-                        <td>{getEmployeeName(record)}</td>
 
-                        <td>{getEmployeeId(record)}</td>
+          {!loading &&
+            !error &&
+            filteredRecords.length === 0 && (
+              <div className="attendance-message">
+                <CalendarDays size={27} />
 
-                        <td>{getDepartment(record)}</td>
+                <p>
+                  {records.length === 0
+                    ? "No attendance records are available."
+                    : "No records match the selected filters."}
+                </p>
+              </div>
+            )}
 
-                        <td>
-                          {formatDate(record.attendanceDate)}
-                        </td>
 
-                        <td>
-                          {record.punchType || "—"}
-                        </td>
+          {!loading &&
+            !error &&
+            filteredRecords.length > 0 && (
+              <div className="attendance-table-wrapper">
 
-                        <td>
-                          {formatTime(record.punchedAt)}
-                        </td>
+                <table className="attendance-table">
 
-                        <td>
-                          {formatTime(record.scheduledTime)}
-                        </td>
+                  <thead>
+                    <tr>
+                      <th>Employee</th>
+                      <th>Employee ID</th>
+                      <th>Department</th>
+                      <th>Date</th>
+                      <th>Punch Type</th>
+                      <th>Punch Time</th>
+                      <th>Scheduled Time</th>
+                      <th>Timing Status</th>
+                      <th>Minutes Early/Late</th>
+                    </tr>
+                  </thead>
 
-                        <td>
-                          <span
-                            className={`attendance-status-badge ${
-                              status === "LATE"
+                  <tbody>
+                    {filteredRecords.map((record, index) => {
+                      const status =
+                        getAttendanceStatus(record);
+
+                      return (
+                        <tr
+                          key={`${record.employeeId}-${record.punchedAt}-${index}`}
+                        >
+                          <td>{getEmployeeName(record)}</td>
+
+                          <td>{getEmployeeId(record)}</td>
+
+                          <td>{getDepartment(record)}</td>
+
+                          <td>
+                            {formatDate(record.attendanceDate)}
+                          </td>
+
+                          <td>
+                            {record.punchType || "—"}
+                          </td>
+
+                          <td>
+                            {formatTime(record.punchedAt)}
+                          </td>
+
+                          <td>
+                            {formatTime(record.scheduledTime)}
+                          </td>
+
+                          <td>
+                            <span
+                              className={`attendance-status-badge ${status === "LATE"
                                 ? "attendance-status-late"
                                 : status === "EARLY" ||
                                   status === "ON_TIME"
-                                ? "attendance-status-present"
-                                : "attendance-status-unknown"
-                            }`}
-                          >
-                            {status}
-                          </span>
-                        </td>
+                                  ? "attendance-status-present"
+                                  : "attendance-status-unknown"
+                                }`}
+                            >
+                              {status}
+                            </span>
+                          </td>
 
-                        <td>
-                          {record.minutesEarlyOrLate ?? "—"}
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
+                          <td>
+                            {record.minutesEarlyOrLate ?? "—"}
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
 
-              </table>
-            </div>
+                </table>
+                    </div>
           )}
 
-      </section>
-    </main>
+        </section>
+      </main>
+    </HRWorkspaceShell>
   );
 }
 

@@ -1,3 +1,4 @@
+import HRWorkspaceShell from "./HRWorkspaceShell";
 import { useCallback, useEffect, useState } from "react";
 import {
   Search,
@@ -159,8 +160,9 @@ function AccessManagement() {
   };
 
   return (
-    <main className="access-management-page">
-      <style>{`
+    <HRWorkspaceShell role="HR">
+      <main className="access-management-page">
+        <style>{`
         .access-pagination {
           display: flex;
           justify-content: space-between;
@@ -215,223 +217,221 @@ function AccessManagement() {
         }
       `}</style>
 
-      <div className="access-management-header">
-        <div>
-          <h1>Access Management</h1>
-          <p>Review employee roles and manage account access.</p>
-        </div>
-        <button
-          type="button"
-          className="access-refresh-button"
-          onClick={() => fetchUsers(page)}
-          disabled={loading}
-        >
-          <RefreshCw size={17} />
-          Refresh
-        </button>
-      </div>
-
-      <section className="access-stat-grid">
-        <article className="access-stat-card">
-          <div className="access-stat-icon total"><Users size={23} /></div>
-          <div><p>Total Accounts on this page</p><h2>{users.length}</h2></div>
-        </article>
-        <article className="access-stat-card">
-          <div className="access-stat-icon enabled"><ShieldCheck size={23} /></div>
-          <div><p>Enabled on this page</p><h2>{enabledCount}</h2></div>
-        </article>
-        <article className="access-stat-card">
-          <div className="access-stat-icon disabled"><ShieldAlert size={23} /></div>
-          <div><p>Disabled on this page</p><h2>{disabledCount}</h2></div>
-        </article>
-      </section>
-
-      <section className="access-list-section">
-        <div className="access-list-heading">
+        <div className="access-management-header">
           <div>
-            <h2>Employee Accounts</h2>
-            <p>Search accounts, review roles, and enable or disable access.</p>
+            <h1>Access Management</h1>
+            <p>Review employee roles and manage account access.</p>
           </div>
-          <span className="access-result-count">{totalElements} accounts</span>
-        </div>
-
-        <div className="access-filter-row">
-          <div className="access-search-box">
-            <Search size={19} />
-            <input
-              type="search"
-              placeholder="Search name, ID, or email"
-              value={searchTerm}
-              onChange={(event) => setSearchTerm(event.target.value)}
-            />
-          </div>
-
-          <select
-            value={roleFilter}
-            onChange={(event) => setRoleFilter(event.target.value)}
-            aria-label="Filter by role"
-          >
-            <option value="All">All Roles</option>
-            <option value="EMPLOYEE">Employee</option>
-            <option value="HR">HR</option>
-          </select>
-
-          <select
-            value={accessFilter}
-            onChange={(event) => setAccessFilter(event.target.value)}
-            aria-label="Filter by account access"
-          >
-            <option value="All">All Access</option>
-            <option value="Enabled">Enabled</option>
-            <option value="Disabled">Disabled</option>
-          </select>
-
           <button
             type="button"
-            className="access-clear-button"
-            onClick={clearFilters}
+            className="access-refresh-button"
+            onClick={() => fetchUsers(page)}
+            disabled={loading}
           >
-            Clear
+            <RefreshCw size={17} />
+            Refresh
           </button>
         </div>
 
-        {actionError && (
-          <div className="access-action-error" role="alert">
-            {actionError}
-            <button type="button" onClick={() => setActionError("")}>Dismiss</button>
+        <section className="access-stat-grid">
+          <article className="access-stat-card">
+            <div className="access-stat-icon total"><Users size={23} /></div>
+            <div><p>Total Accounts on this page</p><h2>{users.length}</h2></div>
+          </article>
+          <article className="access-stat-card">
+            <div className="access-stat-icon enabled"><ShieldCheck size={23} /></div>
+            <div><p>Enabled on this page</p><h2>{enabledCount}</h2></div>
+          </article>
+          <article className="access-stat-card">
+            <div className="access-stat-icon disabled"><ShieldAlert size={23} /></div>
+            <div><p>Disabled on this page</p><h2>{disabledCount}</h2></div>
+          </article>
+        </section>
+
+        <section className="access-list-section">
+          <div className="access-list-heading">
+            <div>
+              <h2>Employee Accounts</h2>
+              <p>Search accounts, review roles, and enable or disable access.</p>
+            </div>
+            <span className="access-result-count">{totalElements} accounts</span>
           </div>
-        )}
 
-        {error && (
-          <div className="access-error-message" role="alert">
-            <AlertCircle size={19} />
-            <span>{error}</span>
-            <button type="button" onClick={() => fetchUsers(page)}>Try again</button>
+          <div className="access-filter-row">
+            <div className="access-search-box">
+              <Search size={19} />
+              <input
+                type="search"
+                placeholder="Search name, ID, or email"
+                value={searchTerm}
+                onChange={(event) => setSearchTerm(event.target.value)}
+              />
+            </div>
+
+            <select
+              value={roleFilter}
+              onChange={(event) => setRoleFilter(event.target.value)}
+              aria-label="Filter by role"
+            >
+              <option value="All">All Roles</option>
+              <option value="EMPLOYEE">Employee</option>
+              <option value="HR">HR</option>
+            </select>
+
+            <select
+              value={accessFilter}
+              onChange={(event) => setAccessFilter(event.target.value)}
+              aria-label="Filter by account access"
+            >
+              <option value="All">All Access</option>
+              <option value="Enabled">Enabled</option>
+              <option value="Disabled">Disabled</option>
+            </select>
+
+            <button
+              type="button"
+              className="access-clear-button"
+              onClick={clearFilters}
+            >
+              Clear
+            </button>
           </div>
-        )}
 
-        {loading && (
-          <div className="access-message">
-            <RefreshCw size={23} className="access-loading-icon" />
-            <p>Loading account information...</p>
-          </div>
-        )}
+          {actionError && (
+            <div className="access-action-error" role="alert">
+              {actionError}
+              <button type="button" onClick={() => setActionError("")}>Dismiss</button>
+            </div>
+          )}
 
-        {!loading && !error && users.length === 0 && (
-          <div className="access-message">
-            <Users size={27} />
-            <p>No accounts match your search or filters.</p>
-          </div>
-        )}
+          {error && (
+            <div className="access-error-message" role="alert">
+              <AlertCircle size={19} />
+              <span>{error}</span>
+              <button type="button" onClick={() => fetchUsers(page)}>Try again</button>
+            </div>
+          )}
 
-        {!loading && !error && users.length > 0 && (
-          <div className="access-table-wrapper">
-            <table className="access-table">
-              <thead>
-                <tr>
-                  <th>User</th>
-                  <th>Employee ID</th>
-                  <th>Email</th>
-                  <th>Role</th>
-                  <th>Account Access</th>
-                  <th>Action</th>
-                </tr>
-              </thead>
-              <tbody>
-                {users.map((user, index) => {
-                  const id = getUserId(user);
-                  const status = getAccessStatus(user);
-                  const isUpdating = updatingId === id;
+          {loading && (
+            <div className="access-message">
+              <RefreshCw size={23} className="access-loading-icon" />
+              <p>Loading account information...</p>
+            </div>
+          )}
 
-                  return (
-                    <tr key={id || index}>
-                      <td>
-                        <div className="access-user-cell">
-                          <div className="access-user-avatar">
-                            {getUserName(user).charAt(0).toUpperCase()}
+          {!loading && !error && users.length === 0 && (
+            <div className="access-message">
+              <Users size={27} />
+              <p>No accounts match your search or filters.</p>
+            </div>
+          )}
+
+          {!loading && !error && users.length > 0 && (
+            <div className="access-table-wrapper">
+              <table className="access-table">
+                <thead>
+                  <tr>
+                    <th>User</th>
+                    <th>Employee ID</th>
+                    <th>Email</th>
+                    <th>Role</th>
+                    <th>Account Access</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {users.map((user, index) => {
+                    const id = getUserId(user);
+                    const status = getAccessStatus(user);
+                    const isUpdating = updatingId === id;
+
+                    return (
+                      <tr key={id || index}>
+                        <td>
+                          <div className="access-user-cell">
+                            <div className="access-user-avatar">
+                              {getUserName(user).charAt(0).toUpperCase()}
+                            </div>
+                            <span>{getUserName(user)}</span>
                           </div>
-                          <span>{getUserName(user)}</span>
-                        </div>
-                      </td>
-                      <td>{id || "Not available"}</td>
-                      <td>{user.email || "Not available"}</td>
-                      <td><span className="access-role-badge">{getUserRole(user)}</span></td>
-                      <td>
-                        <span
-                          className={`access-status ${
-                            status === "Enabled"
+                        </td>
+                        <td>{id || "Not available"}</td>
+                        <td>{user.email || "Not available"}</td>
+                        <td><span className="access-role-badge">{getUserRole(user)}</span></td>
+                        <td>
+                          <span
+                            className={`access-status ${status === "Enabled"
                               ? "access-enabled"
                               : status === "Disabled"
                                 ? "access-disabled"
                                 : "access-unknown"
-                          }`}
-                        >
-                          {status}
-                        </span>
-                      </td>
-                      <td>
-                        <div className="access-row-actions">
-                          <button
-                            type="button"
-                            className={`access-toggle-button ${
-                              status === "Enabled" ? "disable" : "enable"
-                            }`}
-                            disabled={isUpdating || status === "Unknown"}
-                            onClick={() => updateAccess(user)}
+                              }`}
                           >
-                            {isUpdating
-                              ? "Updating..."
-                              : status === "Enabled"
-                                ? "Disable"
-                                : "Enable"}
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+                            {status}
+                          </span>
+                        </td>
+                        <td>
+                          <div className="access-row-actions">
+                            <button
+                              type="button"
+                              className={`access-toggle-button ${status === "Enabled" ? "disable" : "enable"
+                                }`}
+                              disabled={isUpdating || status === "Unknown"}
+                              onClick={() => updateAccess(user)}
+                            >
+                              {isUpdating
+                                ? "Updating..."
+                                : status === "Enabled"
+                                  ? "Disable"
+                                  : "Enable"}
+                            </button>
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
 
-        <div className="access-pagination">
-          <span>
-            Showing {users.length} of {totalElements} accounts · Page{" "}
-            {totalPages === 0 ? 0 : page + 1} of {totalPages}
-          </span>
-          <div className="access-pagination-actions">
-            <button
-              type="button"
-              disabled={loading || page <= 0}
-              onClick={() => setPage((current) => Math.max(0, current - 1))}
-            >
-              <ChevronLeft size={16} /> Previous
-            </button>
-            <button
-              type="button"
-              disabled={loading || totalPages === 0 || page + 1 >= totalPages}
-              onClick={() => setPage((current) => current + 1)}
-            >
-              Next <ChevronRight size={16} />
-            </button>
+          <div className="access-pagination">
+            <span>
+              Showing {users.length} of {totalElements} accounts · Page{" "}
+              {totalPages === 0 ? 0 : page + 1} of {totalPages}
+            </span>
+            <div className="access-pagination-actions">
+              <button
+                type="button"
+                disabled={loading || page <= 0}
+                onClick={() => setPage((current) => Math.max(0, current - 1))}
+              >
+                <ChevronLeft size={16} /> Previous
+              </button>
+              <button
+                type="button"
+                disabled={loading || totalPages === 0 || page + 1 >= totalPages}
+                onClick={() => setPage((current) => current + 1)}
+              >
+                Next <ChevronRight size={16} />
+              </button>
+            </div>
           </div>
-        </div>
-      </section>
+        </section>
 
-      <section className="access-information-card">
-        <div className="access-information-icon"><LockKeyhole size={22} /></div>
-        <div>
-          <h3>Role-Based Access Control</h3>
-          <p>
-            Employee accounts should only access employee features. HR accounts
-            should have access to authorized HR features. The backend must enforce
-            these permissions on every protected API request.
-          </p>
-        </div>
-      </section>
-    </main>
+        <section className="access-information-card">
+          <div className="access-information-icon"><LockKeyhole size={22} /></div>
+          <div>
+            <h3>Role-Based Access Control</h3>
+            <p>
+              Employee accounts should only access employee features. HR accounts
+              should have access to authorized HR features. The backend must enforce
+              these permissions on every protected API request.
+            </p>
+          </div>
+        </section>
+      </main>
+    </HRWorkspaceShell>
   );
 }
-
 export default AccessManagement;
